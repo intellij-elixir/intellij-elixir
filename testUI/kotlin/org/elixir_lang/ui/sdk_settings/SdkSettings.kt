@@ -26,8 +26,6 @@ import com.intellij.driver.sdk.waitForIndicators
 import com.intellij.driver.sdk.waitNotNull
 import com.intellij.ide.starter.driver.engine.runIdeWithDriver
 import com.intellij.ide.starter.ide.IDETestContext
-import com.intellij.ide.starter.ide.IdeProductProvider
-import com.intellij.ide.starter.models.IdeInfo
 import com.intellij.ide.starter.models.VMOptions
 import com.intellij.openapi.util.text.StringUtil.escapeXmlEntities
 import org.elixir_lang.jps.shared.ElixirSdkTypeId.ELIXIR_SDK_TYPE_ID
@@ -39,6 +37,7 @@ import org.elixir_lang.ui.framework.core.NoScreen
 import org.elixir_lang.ui.framework.core.OrderRootTypesRef
 import org.elixir_lang.ui.framework.core.SDK_FIELD
 import org.elixir_lang.ui.framework.core.SdkTable
+import org.elixir_lang.ui.framework.core.TestedIde
 import org.elixir_lang.ui.framework.core.blamesPlugin
 import org.elixir_lang.ui.framework.core.choosePath
 import org.elixir_lang.ui.framework.core.clickButtonText
@@ -114,7 +113,7 @@ fun launchPyCharm(
     vmOptions: VMOptions.() -> Unit = {},
     configure: (Path) -> Unit = {},
     body: Driver.(Homes) -> Unit,
-) = launch(name, IdeProductProvider.PY, vmOptions, configure, emptyList(), body)
+) = launch(name, TestedIde.PYCHARM, vmOptions, configure, emptyList(), body)
 
 /**
  * One IntelliJ IDEA launch under the guard, with the homes, [vmOptions] and [configure] of [launchPyCharm], and the
@@ -126,11 +125,11 @@ fun launchIdea(
     configure: (Path) -> Unit = {},
     plugins: List<String> = emptyList(),
     body: Driver.(Homes) -> Unit,
-) = launch(name, IdeProductProvider.IU, vmOptions, configure, plugins, body)
+) = launch(name, TestedIde.IDEA, vmOptions, configure, plugins, body)
 
 private fun launch(
     name: String,
-    product: IdeInfo,
+    product: TestedIde,
     vmOptions: VMOptions.() -> Unit,
     configure: (Path) -> Unit,
     plugins: List<String>,
@@ -442,6 +441,19 @@ fun <T> Driver.inSettings(page: SdkPage, body: SettingsDialogUiComponent.() -> T
     result.single()
 }
 
+/** [body] on Settings > Languages & Frameworks > Elixir, opened for it and closed after with [close]. */
+fun Driver.onElixirPage(close: String, body: SettingsDialogUiComponent.() -> Unit) = step("Settings > Elixir") {
+    openSettings()
+    ideFrame {
+        settingsDialog {
+            openTreeSettingsSection("Languages & Frameworks", "Elixir")
+            body()
+            clickButtonText(close)
+            check(closes(this)) { "Settings stays open after $close" }
+        }
+    }
+}
+
 /** Adds an Erlang Model at [home] with its page's Add and returns its name. */
 fun Driver.addErlangOnPage(home: String): String = addOnPage(SdkPage.ERLANG) { addRow(SdkPage.ERLANG, home) }
 
@@ -471,7 +483,7 @@ fun SettingsDialogUiComponent.addRow(page: SdkPage, home: String, timeout: Durat
     return (rowNames().toSet() - before).single()
 }
 
-/** The page's home field. */
+/** The page's one path field: an SDK's home, or New Project's Location. */
 fun UiComponent.homeField(): JTextFieldUI = x("//div[@class='TextFieldWithBrowseButton']").textField { byType(JTextField::class.java) }
 
 /** The home field's browse, which isn't editable, fired with Shift+Enter, the key `ComponentWithBrowseButton` binds. */

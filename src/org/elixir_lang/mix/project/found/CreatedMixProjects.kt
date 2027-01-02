@@ -17,8 +17,11 @@ import org.elixir_lang.mix.Project.foldersScanned
 import org.elixir_lang.mix.sync.HeldUntilPublished
 import org.elixir_lang.validContentRoots
 import org.jetbrains.annotations.TestOnly
+import java.nio.file.Path
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.io.path.invariantSeparatorsPathString
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
@@ -35,17 +38,17 @@ class CreatedMixProjects(private val project: Project, private val scope: Corout
 
     private val answers = ConcurrentLinkedQueue<OfferAnswer>()
 
-    /** Whether something was queued, or the content roots changed, since the queue was last read. */
+    /** Whether [wake] was called since the queue was last read. */
     private val changed = Channel<Unit>(Channel.CONFLATED)
 
-    /**
-     * How many changes and answers [folderChanged], [rootsChanged] and [answer] have told of, and how many of them are
-     * dealt with, for [awaitIdle].
-     */
+    /** How many times [wake] was called, and how many of those are dealt with, for [awaitIdle]. */
     private val told = AtomicLong()
     private val dealtWith = MutableStateFlow(-1L)
 
     private val unread = UnreadModules(project)
+
+    /** The folders of the [holding] calls that are running, by system-independent path. */
+    private val beingMade = CopyOnWriteArrayList<String>()
 
     /** What [onceStarted] keeps until [startAfter]. */
     private val held = HeldUntilPublished<() -> Unit>()
@@ -98,6 +101,21 @@ class CreatedMixProjects(private val project: Project, private val scope: Corout
         changed.trySend(Unit)
     }
 
+    /** Runs [act], which makes a Mix project at [location], and makes no module there until it ends. */
+    internal suspend fun holding(location: Path, act: suspend () -> Unit) {
+        val folder = location.invariantSeparatorsPathString
+        beingMade += folder
+        try {
+            act()
+        } finally {
+            beingMade -= folder
+            wake()
+        }
+    }
+
+    /** Whether [folder] is in a Mix project that a [holding] call is making. */
+    internal fun isBeingMade(folder: VirtualFile): Boolean = beingMade.any { Umbrellas.isAtOrUnder(folder.path, it) }
+
     private suspend fun serve() {
         val waiting = HashMap<VirtualFile, FolderChange>()
         var waitsFor: String? = null
@@ -119,7 +137,7 @@ class CreatedMixProjects(private val project: Project, private val scope: Corout
             val isAnswered = answers.isNotEmpty()
             val left = SETTLE - last.elapsedNow()
             when {
-                waiting.isEmpty() && !isAnswered -> {
+                (waiting.isEmpty() || beingMade.isNotEmpty()) && !isAnswered -> {
                     dealtWith.value = target
                     changed.receive()
                 }
@@ -147,7 +165,10 @@ class CreatedMixProjects(private val project: Project, private val scope: Corout
     private suspend fun contentRoots(): List<VirtualFile> =
         readAction { project.validContentRoots() }.filter { isOnDisk(it.url) }
 
-    /** Returns once the scan at open is done, and every change or answer told of before the call is dealt with, or waits for a module to load. */
+    /**
+     * Returns once the scan at open is done, and every change or answer told of before the call is dealt with,
+     * or waits for a module to load or for [holding] to end.
+     */
     @TestOnly
     internal suspend fun awaitIdle() {
         val target = told.get()

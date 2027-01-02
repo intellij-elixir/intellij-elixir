@@ -1,14 +1,11 @@
 package org.elixir_lang.ui.sdk_settings
 
 import com.intellij.driver.client.Driver
-import com.intellij.driver.sdk.step
-import com.intellij.driver.sdk.ui.components.common.ideFrame
 import com.intellij.driver.sdk.ui.components.elements.DialogUiComponent
 import com.intellij.driver.sdk.ui.components.elements.JListUiComponent
 import com.intellij.driver.sdk.ui.components.elements.dialog
 import com.intellij.driver.sdk.ui.components.elements.jBlist
 import com.intellij.driver.sdk.ui.components.settings.SettingsDialogUiComponent
-import com.intellij.driver.sdk.ui.components.settings.settingsDialog
 import com.intellij.driver.sdk.ui.ui
 import com.intellij.driver.sdk.ui.xQuery
 import org.elixir_lang.ui.framework.core.choosePath
@@ -106,19 +103,6 @@ class SettingsModuleSdkTest {
             checkNoIdeErrors(rows)
         }
         rows.assertAllHeld()
-    }
-
-    /** [body] on Settings > Languages & Frameworks > Elixir, opened for it and closed after with [close]. */
-    private fun Driver.onElixirPage(close: String, body: SettingsDialogUiComponent.() -> Unit) = step("Settings > Elixir") {
-        openSettings()
-        ideFrame {
-            settingsDialog {
-                openTreeSettingsSection("Languages & Frameworks", "Elixir")
-                body()
-                clickButtonText(close)
-                check(closes(this)) { "Settings stays open after $close" }
-            }
-        }
     }
 
     /** The page's list of the projects it gives an SDK. */

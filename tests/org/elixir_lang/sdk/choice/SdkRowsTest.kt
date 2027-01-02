@@ -20,9 +20,12 @@ import com.intellij.testFramework.registerOrReplaceServiceInstance
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.hold
 import org.elixir_lang.sdk.SdkEnvironment
+import org.elixir_lang.mix.sync.MixSyncTestHelpers.runSuspendOnPooledThread
 import org.elixir_lang.sdk.SdkFixtures
+import org.elixir_lang.sdk.SdkVersionsFiller
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
 import org.elixir_lang.sdk.SdkVersionsStore
+import org.elixir_lang.sdk.condition.deleteOnDisk
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup
 import org.elixir_lang.sdk.elixir.SdkDialogModel
 import org.elixir_lang.sdk.elixir.Type
@@ -45,6 +48,7 @@ import org.elixir_lang.tool_manager.sdkDialog
 import org.elixir_lang.tool_manager.twoSdksOnTheInstall
 import org.elixir_lang.trust.ProcessStart
 import org.elixir_lang.trust.untrusted
+import java.io.File
 import java.nio.file.Path
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CountDownLatch
@@ -80,6 +84,17 @@ class SdkRowsTest : HeavyTestCase() {
         return SdkRows(project, target, projectSdk, planned, startOf, parent)
     }
 
+    /** A planned module's row alone, as a small IDE's New Project asks with. */
+    private fun loneRow(folder: Path? = null, opensOn: StartingPick = StartingPick()): SdkRows = SdkRows(
+        project,
+        null,
+        null,
+        listOf(PlannedModule("planned0", folder)),
+        { ProcessStart.InProject(project) },
+        testRootDisposable,
+        opensOn,
+    )
+
     private fun folder(): Path = tempDir.createVirtualDir().toNioPath()
 
     private fun waitForAsk() = SdkFixtures.waitUntil("the tool manager is asked") { toolManager.asked.isNotEmpty() }
@@ -108,6 +123,274 @@ class SdkRowsTest : HeavyTestCase() {
 
         row.pick("Rows newest")
         assertEquals(mapOf(planned to RowPick.Own(sdk)), rows.plannedPicks())
+    }
+
+    fun testARowOpensOnTheNewestWorkingSdkWhenItsHostAsks() {
+        val older = working("Rows older", "1.17.3")
+        val newest = working("Rows newest")
+        val rows = loneRow()
+        val row = rows.moduleRows.single()
+        assertEquals("Rows newest", row.shown)
+        assertEquals(mapOf(row.rowTarget to RowPick.Own(newest)), rows.plannedPicks())
+
+        SdkFixtures.awaitRead(older.homePath!!)
+        SdkFixtures.writeElixirApp(File(older.homePath!!), "1.19.0")
+        runSuspendOnPooledThread { SdkVersionsFiller.fill(older.homePath!!) }
+
+        SdkFixtures.waitUntil("the SDK whose version was read is offered") { row.shown == "Rows older" }
+    }
+
+    fun testARowWithNoSdkToOpenOnTakesUpOneAdded() {
+        val row = loneRow().moduleRows.single()
+        assertEquals(NONE, row.shown)
+
+        working("Rows added")
+
+        SdkFixtures.waitUntil("the SDK added is offered") { row.shown == "Rows added" }
+    }
+
+    fun testARowTakesBackAPlainPickOverAnArrivingEntry() {
+        toolManager.pinsTheOffer()
+        val older = working("Rows older", "1.17.3")
+        working("Rows newest")
+        val row = loneRow(folder(), StartingPick(older)).moduleRows.single()
+        assertEquals("Rows older", row.shown)
+
+        waitForEntry(row)
+
+        assertEquals("Rows older", row.shown)
+    }
+
+    fun testARowKeepsTheSdkItShowsOnceTheUserPicksItAgain() {
+        val release = toolManager.holdsTheOffer()
+        working("Rows newest")
+        val row = loneRow(folder()).moduleRows.single()
+        val projectRow = rows(folder()).projectRow!!
+        for (asked in listOf(row, projectRow)) {
+            assertEquals("Rows newest", asked.shown)
+            asked.pick("Rows newest")
+        }
+
+        release.countDown()
+        waitForEntry(row)
+        waitForEntry(projectRow)
+
+        assertEquals("Rows newest", row.shown)
+        assertEquals("Rows newest", projectRow.shown)
+    }
+
+    fun testARowKeepsAPlainPickItWouldHaveOpenedOn() {
+        val older = working("Rows older", "1.17.3")
+        val row = loneRow(opensOn = StartingPick(working("Rows newest"))).moduleRows.single()
+        val offered = loneRow().moduleRows.single()
+        assertEquals("Rows newest", row.shown)
+        assertEquals("Rows newest", offered.shown)
+
+        SdkFixtures.awaitRead(older.homePath!!)
+        SdkFixtures.writeElixirApp(File(older.homePath!!), "1.19.0")
+        runSuspendOnPooledThread { SdkVersionsFiller.fill(older.homePath!!) }
+
+        SdkFixtures.waitUntil("the row with no pick follows the newest") { offered.shown == "Rows older" }
+        assertEquals("Rows newest", row.shown)
+    }
+
+    fun testARowKeepsTheSdkItsPinsPickedOnceANewerIsAdded() {
+        val elixirHome = elixirInstall("1.18.4", "27")
+        pairedElixir("Rows on the install", elixirHome, registeredErlang("Rows on the install Erlang", install("27", "27.3.4")))
+        toolManager.pins(elixirHome, null)
+        val pinned = loneRow(folder()).moduleRows.single()
+        val offered = loneRow().moduleRows.single()
+        SdkFixtures.waitUntil("the folder's check has ended") { pinned.check?.isCompleted == true }
+        assertEquals("Rows on the install", pinned.shown)
+        assertEquals("Rows on the install", offered.shown)
+
+        working("Rows newer", "1.19.0")
+
+        SdkFixtures.waitUntil("the row with no pins follows the newest") { offered.shown == "Rows newer" }
+        assertEquals("Rows on the install", pinned.shown)
+    }
+
+    fun testARowWhosePinsMadeTheRefusedSdkItOpenedOnStaysOnIt() {
+        working("Rows older", "1.17.3")
+        val elixirHome = elixirInstall("1.18.4", "27")
+        val erlangHome = install("27", "27.3.4")
+        pairedElixir("Rows on the pins", elixirHome, registeredErlang("Rows on the pins Erlang", erlangHome))
+        toolManager.pins(elixirHome, erlangHome)
+        val rows = loneRow(folder())
+        val row = rows.moduleRows.single()
+        assertEquals("Rows on the pins", row.shown)
+        waitForEntry(row)
+        deleteOnDisk(erlangHome)
+
+        assertFalse(rows.makeEntries())
+
+        assertEquals("Rows on the pins", row.shown)
+        assertFalse(rows.check().single { it.component === row.combo }.okEnabled)
+    }
+
+    fun testAnEntryTheUserPickedThatMadeNoSdkLeavesNoPickOfTheirs() {
+        toolManager.pinsWhoseErlangIsGone()
+        val newest = working("Rows newest")
+        val rows = loneRow(folder())
+        val row = rows.moduleRows.single()
+        waitForEntry(row)
+        row.pick("Rows newest")
+        row.pick(ENTRY)
+
+        assertFalse(rows.makeEntries())
+
+        assertEquals("Rows newest", row.shown)
+        assertNull(rows.startingPick().sdk)
+
+        row.pick("Rows newest")
+
+        assertSame("once they pick the SDK it fell back to", newest, rows.startingPick().sdk)
+    }
+
+    fun testAProjectSdkRowWhosePinsMadeTheRefusedSdkItOpenedOnStaysOnIt() {
+        working("Rows older", "1.17.3")
+        val elixirHome = elixirInstall("1.18.4", "27")
+        val erlangHome = install("27", "27.3.4")
+        pairedElixir("Rows on the pins", elixirHome, registeredErlang("Rows on the pins Erlang", erlangHome))
+        toolManager.pins(elixirHome, erlangHome)
+        val rows = rows(folder())
+        val row = rows.projectRow!!
+        assertEquals("Rows on the pins", row.shown)
+        waitForEntry(row)
+        deleteOnDisk(erlangHome)
+
+        assertFalse(rows.makeEntries())
+
+        assertEquals("Rows on the pins", row.shown)
+        assertFalse(rows.check().single { it.component === row.combo }.okEnabled)
+    }
+
+    fun testAnEntryTheUserPickedThatMadeARefusedSdkLeavesNoPickOfTheirs() {
+        working("Rows older", "1.17.3")
+        val elixirHome = elixirInstall("1.18.4", "27")
+        val erlangHome = install("27", "27.3.4")
+        pairedElixir("Rows on the pins", elixirHome, registeredErlang("Rows on the pins Erlang", erlangHome))
+        toolManager.pins(elixirHome, erlangHome)
+        val rows = loneRow(folder())
+        val row = rows.moduleRows.single()
+        waitForEntry(row)
+        row.pick("Rows older")
+        row.pick(ENTRY)
+        deleteOnDisk(erlangHome)
+
+        assertFalse(rows.makeEntries())
+
+        assertEquals("Rows on the pins", row.shown)
+        assertNull(rows.startingPick().sdk)
+    }
+
+    fun testACancelledDetectedPickGivesBackASdkThatIsNoPickOfTheirs() {
+        toolManager.pinsWhoseErlangIsGone()
+        working("Rows newest")
+        SdkFixtures.detectsElixir(elixirInstall("1.17.3", "27"), testRootDisposable)
+        val dialog = sdkDialog(null, testRootDisposable)
+        val rows = loneRow(folder())
+        val row = rows.moduleRows.single()
+        waitForEntry(row)
+        row.pick("Rows newest")
+        row.pick(ENTRY)
+        assertFalse(rows.makeEntries())
+
+        row.pickDetected()
+
+        assertEquals(1, dialog.opened.size)
+        assertEquals("Rows newest", row.shown)
+        assertNull(rows.startingPick().sdk)
+    }
+
+    fun testARowTheUserPickedInIsNotPickedForAfterAnEntryThatMadeNoSdk() {
+        toolManager.pinsWhoseErlangIsGone()
+        val rows = rows(folder(), null)
+        val row = rows.moduleRows.first()
+        waitForEntry(row)
+        row.pick(PROJECT_SDK)
+        row.pick(ENTRY)
+        assertFalse(rows.makeEntries())
+
+        rows.retarget(null, listOf(folder(), null), directory = null)
+        SdkFixtures.waitUntil("the new folder's entry is listed") { row.check?.isCompleted == true && !row.listsNoEntry }
+
+        assertEquals(PROJECT_SDK, row.shown)
+    }
+
+    fun testARowTakesBackAHeldEntryAndItsEnvironmentBox() {
+        toolManager.pinsTheOffer()
+        assertFalse(ToolManagerSettings.getInstance(project).isEnvironmentEnabled(toolManager))
+
+        val rows = loneRow(folder(), StartingPick(environment = ToolManagerOptIns(toolManager.name, environment = true)))
+
+        SdkFixtures.waitUntil("the entry is picked again") { rows.moduleRows.single().shown == ENTRY }
+        assertTrue("the environment box", rows.rowsPanel.waitFor(ENVIRONMENT).isSelected)
+        assertEquals(ToolManagerOptIns(toolManager.name, environment = true), rows.answer().optIns)
+    }
+
+    fun testTheEnvironmentBoxIsKeptByRowsThatGoBeforeTheFolderIsAnswered() {
+        val ticked = rowsWithTheBoxTicked(folder())
+        val release = toolManager.holdsTheOffer()
+        val unanswered = loneRow(folder(), ticked.startingPick())
+
+        val next = unanswered.startingPick()
+
+        release.countDown()
+        assertTheBoxIsTicked(loneRow(folder(), next))
+    }
+
+    fun testTheEnvironmentBoxIsKeptThroughAFolderWithNoPins() {
+        val pinned = folder()
+        val rows = rowsWithTheBoxTicked(pinned)
+        val row = rows.moduleRows.single()
+        rows.retarget(null, listOf(folder()), directory = null)
+        SdkFixtures.waitUntil("the new folder's check has ended") { row.check?.isCompleted == true }
+        assertNull(row.heldPins)
+
+        assertTheBoxIsTicked(loneRow(pinned, rows.startingPick()))
+    }
+
+    fun testTheEnvironmentBoxIsKeptThroughAPlainPick() {
+        working("Rows newest")
+        val pinned = folder()
+        val rows = rowsWithTheBoxTicked(pinned)
+        rows.moduleRows.single().pick("Rows newest")
+
+        val next = loneRow(pinned, rows.startingPick())
+
+        val row = next.moduleRows.single()
+        SdkFixtures.waitUntil("the folder's entry is listed") { ENTRY in row.listed }
+        assertEquals("Rows newest", row.shown)
+        row.pick(ENTRY)
+        assertTheBoxIsTicked(next)
+    }
+
+    /** A lone row on the entry of [pinned], the only folder pinned, with the environment box ticked. */
+    private fun rowsWithTheBoxTicked(pinned: Path): SdkRows {
+        toolManager.pinsTheOffer(onlyIn = pinned)
+        return loneRow(pinned).also { rows ->
+            waitForEntry(rows.moduleRows.single())
+            rows.rowsPanel.waitFor(ENVIRONMENT).doClick()
+        }
+    }
+
+    private fun assertTheBoxIsTicked(rows: SdkRows) {
+        waitForEntry(rows.moduleRows.single())
+        assertTrue("the environment box", rows.rowsPanel.waitFor(ENVIRONMENT).isSelected)
+    }
+
+    fun testAHeldEntryIsNotTakenBackForOtherPinsOrNone() {
+        working("Rows newest")
+        val none = loneRow(folder(), StartingPick(environment = ToolManagerOptIns(toolManager.name, environment = true))).moduleRows.single()
+        SdkFixtures.waitUntil("the folder's check has ended") { none.check?.isCompleted == true }
+        assertEquals("Rows newest", none.shown)
+
+        val other = FakeToolManager("asdf", "asdf").install(testRootDisposable)
+        other.pinsTheOffer()
+        val rows = loneRow(folder(), StartingPick(environment = ToolManagerOptIns(toolManager.name, environment = true)))
+        SdkFixtures.waitUntil("the other's entry is picked") { rows.moduleRows.single().heldPins != null }
+        assertEquals(ToolManagerOptIns(other.name, environment = false), rows.answer().optIns)
     }
 
     fun testAPlannedRowInheritingARefusedSdkIsRefused() {

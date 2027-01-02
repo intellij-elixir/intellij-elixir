@@ -58,6 +58,12 @@ private object TestProperties {
     val elixirSdkPath: String by lazy { getRequired("elixirSdkPath") }
 }
 
+/** The IDEs a test may start. Any other JetBrains IDE starts a licence trial by itself. */
+enum class TestedIde(internal val info: IdeInfo) {
+    IDEA(IdeProductProvider.IU),
+    PYCHARM(IdeProductProvider.PY),
+}
+
 /**
  * Factory for configuring IntelliJ IDE UI tests using the IntelliJ IDE Starter framework.
  *
@@ -66,7 +72,6 @@ private object TestProperties {
  * - Install the plugin under test into the IDE instance
  * - Configure VM options for optimal test execution
  * - Apply OS-specific settings for compatibility
- * - Support multiple IDE types (IDEA Ultimate, Community, RubyMine, etc.)
  *
  * @see [IntelliJ IDE Starter Documentation](https://github.com/JetBrains/intellij-ide-starter)
  */
@@ -160,7 +165,7 @@ object IdeTestContext {
      * 4. Applies OS-specific configurations
      *
      * @param testName The name of the test (used for test identification)
-     * @param ideProduct The IDE product to test (default: IntelliJ IDEA Ultimate)
+     * @param ideProduct The IDE product to test (default: IntelliJ IDEA)
      * @param project The project the IDE opens at start (default: none)
      * @param plugins The Marketplace plugin ids to install beside it (default: none)
      * @return IDETestContext configured for running UI tests
@@ -169,16 +174,16 @@ object IdeTestContext {
      */
     fun setupTestContext(
         testName: String,
-        ideProduct: IdeInfo = IdeProductProvider.IU,
+        ideProduct: TestedIde = TestedIde.IDEA,
         project: ProjectInfoSpec = NoProject,
         plugins: List<String> = emptyList(),
     ): IDETestContext =
-        step("Setup test context for $testName (${ideProduct.productCode})") {
+        step("Setup test context for $testName ($ideProduct)") {
             checkNotNull(NoScreenGuard.active) { "no NoScreenGuard is active: testUI/resources must register NoScreenExtension" }
 
             // Create test case with the specified IDE product and version
             val testCase = TestCase(
-                ideProduct.copy(
+                ideProduct.info.copy(
                     version = System.getProperty("uiPlatformBuildVersion"),
                     buildType = BuildType.RELEASE.type
                 ), project

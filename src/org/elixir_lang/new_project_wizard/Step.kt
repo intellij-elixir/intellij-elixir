@@ -7,9 +7,7 @@ import com.intellij.ide.wizard.AbstractNewProjectWizardStep
 import com.intellij.ide.wizard.NewProjectWizardBaseData
 import com.intellij.ide.wizard.NewProjectWizardBaseData.Companion.baseData
 import com.intellij.ide.wizard.NewProjectWizardStep
-import com.intellij.openapi.components.service
 import com.intellij.openapi.module.Module
-import com.intellij.openapi.observable.util.not
 import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.ProgressManager
@@ -19,11 +17,10 @@ import com.intellij.openapi.ui.DialogPanel
 import com.intellij.openapi.ui.ValidationInfo
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.util.io.toNioPathOrNull
-import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.ui.dsl.builder.*
+import com.intellij.ui.dsl.builder.AlignX
+import com.intellij.ui.dsl.builder.Panel
 import com.intellij.util.ui.UIUtil
 import org.elixir_lang.Mix
-import org.elixir_lang.mix.project.found.SeenMixProjects
 import org.elixir_lang.module.ElixirModuleBuilder
 import org.elixir_lang.sdk.choice.PlannedModule
 import org.elixir_lang.sdk.choice.PlannedSdks
@@ -37,7 +34,7 @@ import java.nio.file.Paths
 // Based on [NewPythonProjectStep](https://github.com/JetBrains/intellij-community/blob/7bb876b50c1601c8563c444d5f133dd19247e814/python/src/com/jetbrains/python/newProject/NewProjectWizardPythonData.kt#L74)
 class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent),
                                            NewProjectWizardBaseData by parent.baseData!!,
-                                           Data {
+                                           Data by MixNewData(parent.propertyGraph) {
     /** The SDK rows, once the page is built. */
     internal lateinit var rows: WizardSdkRows
         private set
@@ -45,20 +42,6 @@ class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent),
     /** What [rows] gave at Create. */
     internal var plannedSdks: PlannedSdks? = null
         private set
-
-    override val mixNewAppProperty = propertyGraph.property("")
-    override val mixNewModuleProperty = propertyGraph.property("")
-    override val mixNewSupProperty = propertyGraph.property(false)
-    override val mixNewUmbrellaProperty = propertyGraph.property(false)
-
-    override var mixNewApp by mixNewAppProperty
-    override var mixNewModule by mixNewModuleProperty
-    override var mixNewSup by mixNewSupProperty
-    override var mixNewUmbrella by mixNewUmbrellaProperty
-
-    /** The app `mix new` makes: `--app`, or when it is blank the folder's name, which is this step's name. */
-    private val otpAppName: String
-        get() = mixNewApp.ifBlank { name }
 
     // Based on [IntelliJNewProjectWizardStep.setupUI](https://github.com/JetBrains/intellij-community/blob/dcb0ce2edd2c3b1dffb7e60103898acd5b913cfb/java/idea-ui/src/com/intellij/ide/projectWizard/generators/IntelliJNewProjectWizardStep.kt#L77-L124)
     override fun setupUI(builder: Panel) {
@@ -71,41 +54,7 @@ class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent),
                     .validationOnApply { rows.refusals(::otherFieldsPass).firstOrNull()?.let { ValidationInfo(it.message) } }
             }
             onApply { plannedSdks = rows.planned() }
-            @Suppress("DialogTitleCapitalization")
-            collapsibleGroup("mix new Options") {
-                row("--app") {
-                    textField()
-                        .bindText(mixNewAppProperty)
-                        .align(AlignX.FILL)
-                        .validationOnApply {
-                            val rule = "Application name must start with a lowercase ASCII letter, followed by " +
-                                    "lowercase ASCII letters, numbers, or underscores"
-                            when {
-                                otpAppName.matches(APPLICATION_NAME_REGEX) -> null
-                                mixNewApp.isBlank() -> error(
-                                    "$rule, got: \"$otpAppName\". The application name is inferred from the path, " +
-                                            "if you'd like to explicitly name the application set --app"
-                                )
-                                else -> error("$rule.")
-                            }
-                        }
-                }.bottomGap(BottomGap.SMALL)
-                row("--module") {
-                    textField()
-                        .bindText(mixNewModuleProperty)
-                        .align(AlignX.FILL)
-                }.bottomGap(BottomGap.SMALL)
-                row {
-                    checkBox("--sup")
-                        .bindSelected(mixNewSupProperty)
-                        .enabledIf(!mixNewUmbrellaProperty)
-                        .comment("Not available for umbrella projects: an umbrella root has no application to supervise.")
-                }.bottomGap(BottomGap.SMALL)
-                row {
-                    checkBox("--umbrella")
-                        .bindSelected(mixNewUmbrellaProperty)
-                }
-            }
+            mixNewOptions(this@Step) { name }
         }
     }
 
@@ -170,9 +119,8 @@ class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent),
                     return MixNew.run(projectDirectory, commandLine, indicator)
                 }
             })
-        MixNew.say(outcome)
         // New Project's project is dropped.
-        if (outcome.leftMixProject && !context.isCreatingNewProject) recordAsSeen(project)
+        MixNew.ended(outcome, projectDirectory, project.takeUnless { context.isCreatingNewProject })
 
         return outcome == MixNew.Outcome.Made
     }
@@ -201,17 +149,8 @@ class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent),
     @Suppress("DEPRECATION") // The key the wizard hands its model under; UIWizardUtil.setupProjectFromBuilder, its replacement, is @Internal.
     internal fun commitModule(project: Project, planned: PlannedSdks): List<Module> {
         val model = context.getUserData(NewProjectWizardStep.MODIFIABLE_MODULE_MODEL_KEY)
-        if (model != null) recordAsSeen(project)
+        if (model != null) MixNew.recordAsSeen(project, context.projectDirectory)
         return moduleBuilder(planned).commit(project, model)
-    }
-
-    /**
-     * Records the location's Mix project as one [project] has seen: Cancel, or a `mix new` that fails halfway, keeps the
-     * folder, which would otherwise be a new Mix project that lacks a module.
-     */
-    private fun recordAsSeen(project: Project) {
-        val folder = LocalFileSystem.getInstance().findFileByNioFile(context.projectDirectory)
-        project.service<SeenMixProjects>().record(listOfNotNull(folder))
     }
 
     /**
@@ -234,11 +173,9 @@ class Step(parent: NewProjectWizardStep) : AbstractNewProjectWizardStep(parent),
             .sourcePath(projectDirectory, mixNewUmbrella)
             ?.let { listOf(com.intellij.openapi.util.Pair(it, "")) }
             .orEmpty()
-        builder.otpAppName = otpAppName
+        builder.otpAppName = otpAppName(name)
         builder.ownsBeams = !mixNewUmbrella
 
         return builder
     }
 }
-
-private val APPLICATION_NAME_REGEX: Regex = Regex("[a-z]([a-z0-9_])*")

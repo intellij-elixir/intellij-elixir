@@ -5,6 +5,7 @@ import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.Key
 import com.intellij.testFramework.registerServiceInstance
 import com.intellij.testFramework.replaceService
@@ -12,6 +13,8 @@ import com.intellij.testFramework.runInEdtAndWait
 import junit.framework.TestCase.assertEquals
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
 import org.elixir_lang.junit.HANG_LIMIT
 import org.elixir_lang.junit.hangDump
@@ -20,6 +23,7 @@ import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
 import org.elixir_lang.mix.project.mixExs
 import org.elixir_lang.mix.project.mixProject
 import org.elixir_lang.mix.sync.MixSyncTestHelpers.endsWithin
+import org.elixir_lang.mix.sync.MixSyncTestHelpers.runSuspendOnPooledThread
 import java.nio.file.Path
 import kotlin.io.path.invariantSeparatorsPathString
 
@@ -42,6 +46,14 @@ internal fun settle(project: Project) {
 internal fun stopMakingModules(project: Project, until: Disposable) {
     settle(project)
     project.replaceService(CreatedMixProjects::class.java, makingNoModules(project), until)
+}
+
+/** Has [project], which [stopMakingModules] stopped, make them from now on, until [until] is disposed. */
+internal fun startMakingModules(project: Project, until: Disposable) {
+    val scope = CoroutineScope(SupervisorJob())
+    Disposer.register(until) { scope.cancel() }
+    project.replaceService(CreatedMixProjects::class.java, CreatedMixProjects(project, scope), until)
+    runSuspendOnPooledThread { OpenScan().execute(project) }
 }
 
 /**

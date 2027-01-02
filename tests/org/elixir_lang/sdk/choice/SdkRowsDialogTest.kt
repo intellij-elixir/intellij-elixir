@@ -28,6 +28,7 @@ import com.intellij.testFramework.common.runAll
 import com.intellij.testFramework.replaceService
 import com.intellij.ui.SimpleColoredComponent
 import com.intellij.ui.UiInterceptors
+import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.util.ui.UIUtil
 import org.elixir_lang.Facet
@@ -110,7 +111,8 @@ internal val SdkRows.Row.listed: List<String>
     get() = combo.items().filter { it !is SdkListItem.ActionItem && it !is SdkListItem.GroupItem && it !is SdkListItem.SuggestedItem }
         .map(combo::text)
 
-internal fun waitForEntry(row: SdkRows.Row, entry: String = ENTRY) = SdkFixtures.waitUntil("'$entry' is listed") { entry in row.listed }
+internal fun waitForEntry(row: SdkRows.Row, entry: String = ENTRY) =
+    SdkFixtures.waitUntil("'$entry' is listed", state = { ", but only ${row.listed}" }) { entry in row.listed }
 
 /** Whether [this] row lists no tool manager's entry. */
 internal val SdkRows.Row.listsNoEntry: Boolean get() = listed.none { it.startsWith("mise:") || it.startsWith("Use ") }
@@ -118,10 +120,14 @@ internal val SdkRows.Row.listsNoEntry: Boolean get() = listed.none { it.startsWi
 /** The module row named [name]. */
 internal fun SdkRows.row(name: String): SdkRows.Row = moduleRows.single { it.name == name }
 
-/** Picks the item [text] in [this] row, as the user does. */
+/** Picks the item [text] in [this] row, as the user does, once it is listed: an SDK is, some events after it is added. */
 internal fun SdkRows.Row.pick(text: String) {
+    waitForEntry(this, text)
     combo.selectedItem = combo.items().single { combo.text(it) == text }
 }
+
+/** The row's "Edit SDK...". */
+internal val SdkRows.Row.edit: ActionLink get() = UIUtil.findComponentOfType(editPlace, ActionLink::class.java)!!
 
 private val SdkRowsDialog.projectRow: SdkRows.Row? get() = sdkRows.projectRow
 
@@ -280,6 +286,16 @@ class SdkRowsDialogTest : HeavyTestCase() {
         assertEquals(SdkRowsAnswer(null, emptyMap(), null), answer)
         assertSame(jdk, projectSdk)
         assertTrue(ModuleRootManager.getInstance(alpha).isSdkInherited)
+    }
+
+    fun testPickingWhatTheRowsShowWritesNothing() {
+        projectSdk(working("Rows project"))
+        inheriting("alpha")
+        owning("beta", working("Rows own"))
+
+        val answer = ask { for (row in sdkRows.rows) row.pick(row.shown) }
+
+        assertEquals(SdkRowsAnswer(null, emptyMap(), null), answer)
     }
 
     fun testOnKeepAModuleRowOnProjectSdkShowsNone() {
@@ -513,6 +529,8 @@ class SdkRowsDialogTest : HeavyTestCase() {
         paired("Rows older", "1.17.3", older)
         paired("Rows upgraded", "1.16.3", upgraded)
         val rows = rows()
+        // Or the rows' read of the old version may be recorded after the new one's.
+        SdkFixtures.awaitRead(upgraded)
         SdkFixtures.waitUntil("the newer home is offered") { rows.projectRow!!.shown == "Rows older" }
         SdkFixtures.renameInTable("Rows older", "Rows renamed")
         SdkFixtures.waitUntil("the row follows the rename") { rows.projectRow!!.shown == "Rows renamed" }

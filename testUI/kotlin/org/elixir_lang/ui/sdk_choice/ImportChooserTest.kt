@@ -2,18 +2,13 @@ package org.elixir_lang.ui.sdk_choice
 
 import com.intellij.driver.client.Driver
 import com.intellij.driver.client.Remote
-import com.intellij.driver.sdk.Project
-import com.intellij.driver.sdk.getNotifications
-import com.intellij.driver.sdk.getOpenProjects
 import com.intellij.driver.sdk.invokeAction
 import com.intellij.driver.sdk.ui.components.common.dialogs.newProjectDialog
 import com.intellij.driver.sdk.ui.components.elements.JTreeUiComponent
 import com.intellij.driver.sdk.ui.components.elements.textField
 import com.intellij.driver.sdk.ui.components.idea.ProjectStructureUI
 import com.intellij.driver.sdk.ui.ui
-import com.intellij.driver.sdk.waitForIndicators
 import org.elixir_lang.jps.shared.ElixirSdkTypeId.ELIXIR_SDK_TYPE_ID
-import org.elixir_lang.ui.framework.core.INDEXING_TIMEOUT
 import org.elixir_lang.ui.framework.core.clickButtonText
 import org.elixir_lang.ui.framework.core.isSdk
 import org.elixir_lang.ui.framework.core.projectStructure
@@ -189,12 +184,6 @@ class ImportChooserTest {
         checkNoSdkNotice(rows, row)
     }
 
-    private fun Driver.checkNoSdkNotice(rows: Rows, row: String) {
-        waitForIndicators(INDEXING_TIMEOUT)
-        val asking = notifications().filter { NOT_VALID in it }
-        rows.check(row, "no notice asks for an SDK: $asking", asking.isEmpty())
-    }
-
     /**
      * Project Structure > Modules > + > New Module, Elixir, named [name]: with no SDK to inherit, Create leaves the wizard
      * open until [elixir] is picked. Project Structure stays open, listing it.
@@ -240,10 +229,6 @@ class ImportChooserTest {
     /** The SDK of the module named [name], or null while there is no such module. */
     private fun Driver.sdkOf(name: String): String? = runCatching { moduleSdk(name) }.getOrNull()
 
-    /** The title and content of every notification the IDE holds, the application's and each open project's. */
-    private fun Driver.notifications(): List<String> =
-        (listOf<Project?>(null) + getOpenProjects()).flatMap { getNotifications(it) }.map { "${it.getTitle()}: ${it.getContent()}" }
-
     private fun Driver.failed(rows: Rows, row: String, failure: Throwable) =
         failedRow(rows, row, failure) { cancelDialogs(IMPORT_PROJECT, IMPORT_MODULE, "New Module", "Project Structure") }
 
@@ -258,7 +243,6 @@ class ImportChooserTest {
         const val STRUCTURE_IMPORT = "Project Structure Import Module"
         const val STRUCTURE_NEW = "Project Structure New Module"
         const val EXTERNAL_MODEL = "from external model"
-        const val NOT_VALID = "Elixir SDK not valid"
         const val ROOT_FIELD = "//div[@class='TextFieldWithBrowseButton']//div[contains(@classhierarchy, 'javax.swing.JTextField ')]"
         const val MIX_PROJECTS = "//div[contains(@classhierarchy, 'com.intellij.ide.util.ElementsChooser ')]"
     }

@@ -39,6 +39,7 @@ import kotlin.time.TimeSource
 /** Gives each Mix project found in [project] that has no module its own, but for those the user left out. */
 internal class FoundProjects(private val project: Project) {
     private val seen = project.service<SeenMixProjects>()
+    private val created = project.service<CreatedMixProjects>()
 
     /** Makes the modules of the Mix projects that [atOpen] finds; the folders of those it made. */
     suspend fun makeAtOpen(): List<VirtualFile> = makeAndSave({ atOpen() }) { found, missingFiles, umbrellaApps ->
@@ -119,18 +120,20 @@ internal class FoundProjects(private val project: Project) {
     }
 
     /**
-     * Makes the modules [found] lacks; the folders of the Mix projects it changed a module for. What lacks one is read
+     * Makes the modules [scanned] lack; the folders of the Mix projects it changed a module for. What lacks one is read
      * here, in the event that makes them, as an opener, an import or a wizard may have made some meanwhile.
      *
-     * As the project opens, [changes] are null: all of [found] is made and listed as seen. But where a project whose list
-     * was never seeded has one that isn't in it and has no module at all, which the user may have left out, only those
-     * there is a module for are, and [found] is held until the user answers ([answer]). Later, only what [changes] make
-     * new is made, and where the list was never seeded, the others that lack a module count as left out.
+     * As the project opens, [changes] are null: where a project whose list was never seeded has one that isn't in it and has
+     * no module at all, which the user may have left out, only those there is a module for are made, and the user is asked
+     * ([answer]). Later, only what [changes] make new is made, and where the list was never seeded, the others that lack a
+     * module count as left out.
      *
      * [missingFiles] are as [missingModuleFiles] gives them, and [umbrellaApps] the folders of each umbrella's apps.
      */
     @RequiresEdt
-    private fun make(found: List<OtpApp>, missingFiles: Map<VirtualFile, Set<String>>, umbrellaApps: Map<VirtualFile, Set<VirtualFile>>, changes: FolderChanges?): List<VirtualFile> {
+    private fun make(scanned: List<OtpApp>, missingFiles: Map<VirtualFile, Set<String>>, umbrellaApps: Map<VirtualFile, Set<VirtualFile>>, changes: FolderChanges?): List<VirtualFile> {
+        // A scan can have begun before a New Project did, and the platform can't attach a project that has a module here.
+        val found = scanned.filterNot { created.isBeingMade(it.root) }
         val folders = found.map(OtpApp::root)
         val held = held()
         val there = ReadAction.computeBlocking<ModulesThere, Throwable> { held.there(missingFiles) }

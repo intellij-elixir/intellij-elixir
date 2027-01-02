@@ -8,7 +8,7 @@ sealed interface ProcessStart {
     /** In [project]. */
     data class InProject(val project: Project) : ProcessStart
 
-    /** At [folder], where a wizard creates a project, or imports one into a new one, which the platform trusts as it creates it. */
+    /** At [folder], where a wizard creates a project, or imports one into a new one, which is trusted as it is created. */
     data class NewLocation(val folder: Path) : ProcessStart
 
     companion object {

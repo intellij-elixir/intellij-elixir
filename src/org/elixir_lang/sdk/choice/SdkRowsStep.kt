@@ -14,7 +14,6 @@ import org.elixir_lang.sdk.SdkEnvironment
 import org.elixir_lang.sdk.elixir.SdkPageInDialog
 import org.elixir_lang.trust.ProcessStart
 import java.awt.BorderLayout
-import java.awt.event.ItemEvent
 import java.nio.file.Path
 import java.util.function.Consumer
 import java.util.function.Supplier
@@ -159,22 +158,12 @@ internal class WizardSdkRows @RequiresEdt constructor(
     private var outlined = false
 
     init {
-        val alive = Disposer.newCheckedDisposable(parent)
-        for (row in sdkRows.rows) {
-            row.combo.addItemListener {
-                // Later: the rows take the selection in too, as listeners of their own.
-                if (it.stateChange == ItemEvent.SELECTED) {
-                    invokeLaterAtModalityOf(sdkRows.rowsPanel, alive::isDisposed, ::outlineAgain)
-                }
-            }
-        }
         sdkRows.followed = ::outlineAgain
         follow(directory)
     }
 
-    private fun outlineAgain() {
-        if (outlined) outline(check())
-    }
+    /** Draws the warnings, and why the wizard was refused only while it is [outlined]. */
+    private fun outlineAgain() = outline(sdkRows.wizardCheck(refusing = outlined))
 
     /**
      * Lists the Elixir SDKs that run in [directory], where the wizard works now, and opens Add...'s home chooser there,
@@ -201,21 +190,13 @@ internal class WizardSdkRows @RequiresEdt constructor(
     @RequiresEdt
     fun refusals(restPasses: () -> Boolean = { true }): List<ValidationInfo> {
         sdkRows.forgetRefusedEntries()
-        var infos = check()
-        if (infos.all { it.okEnabled } && restPasses() && !sdkRows.makeEntries()) infos = check()
+        var infos = sdkRows.wizardCheck()
+        if (infos.all { it.okEnabled } && restPasses() && !sdkRows.makeEntries()) infos = sdkRows.wizardCheck()
         val refused = infos.filterNot { it.okEnabled }
         outlined = refused.isNotEmpty()
         outline(infos)
         return refused
     }
-
-    /** What the rows' own check says, and a refusal of each other row that holds nothing. */
-    private fun check(): List<ValidationInfo> {
-        val checked = sdkRows.check()
-        return checked + sdkRows.rows.filter { it.holdsNothing && !checked.refuse(it) }.map { ValidationInfo(pickRefusal(), it.combo) }
-    }
-
-    private fun List<ValidationInfo>.refuse(row: SdkRows.Row): Boolean = any { !it.okEnabled && it.component === row.combo }
 
     private fun outline(infos: List<ValidationInfo>) {
         for ((row, validator) in validators) validator.updateInfo(infos.lastOrNull { it.component === row.combo })
@@ -223,10 +204,7 @@ internal class WizardSdkRows @RequiresEdt constructor(
 
     /** What the rows give, once [refusals] has none. */
     @RequiresEdt
-    fun planned(): PlannedSdks {
-        val answer = sdkRows.answer()
-        return PlannedSdks(answer.projectSdk, sdkRows.plannedPicks(), sdkRows.moduleRows.firstOrNull()?.given, answer.optIns, sdkRows.appFolders)
-    }
+    fun planned(): PlannedSdks = sdkRows.planned()
 }
 
 private fun targetOf(directory: String?) = directory?.let { SdkEnvironment.eelDescriptor(it) }
