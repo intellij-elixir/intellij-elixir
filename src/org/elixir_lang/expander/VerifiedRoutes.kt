@@ -74,16 +74,17 @@ internal object VerifiedRoutes {
     /**
      * What may follow a path's text so far.
      *
-     * @property start where the text after the path's last interpolation starts in the sigil's file, or its whole text
-     * @property typed that text, as far as completion was asked at
+     * @property slash the `/` typed before [segment], empty where each [Offer.rest] starts with its own
+     * @property segment what is typed of the path's last segment
+     * @property escapes how many more characters [segment] is written with than it reads as
      */
-    class Offers(val start: Int, val typed: String, val offers: List<Offer>)
+    class Offers(val slash: String, val segment: String, val escapes: Int, val offers: List<Offer>)
 
     /**
      * A route's path after the text so far.
      *
      * @property path the typed text up to its last `/`, then [rest]
-     * @property rest the rest of the route's path, as the route writes it
+     * @property rest the rest of the route's path, as the route writes it, which takes the place of [Offers.segment]
      */
     data class Offer(val path: String, val rest: String)
 
@@ -102,7 +103,9 @@ internal object VerifiedRoutes {
         // Only now, as it may expand the file.
         val checked = checked(sigil, original) ?: return null
         val kept = last.substring(0, last.lastIndexOf('/') + 1)
+        val slash = kept.takeLast(1)
         val segment = last.substring(kept.length)
+        val escapes = texts.last().written(sigil).substringAfterLast('/').length - segment.length
         val written = texts.map { it.text }
         // Where a template's modules differ in prefixes, the routes are still offered, as if none had any.
         val typed = segments((checked.module.testPath(written) ?: written.joinToString(INTERPOLATED)).dropLast(segment.length))
@@ -124,11 +127,11 @@ internal object VerifiedRoutes {
                         rests.isNotEmpty() &&
                             firstMatching(patterns, typed + left.map(::checkedAs))?.value.orEmpty().any { !it.warnsOnVerify }
                     }.orEmpty()
-                    .map { rest -> rest.joinToString("/", if (kept.isEmpty()) "/" else "").let { Offer(kept + it, it) } }
+                    .map { rest -> rest.joinToString("/", if (slash.isEmpty()) "/" else "").let { Offer(kept + it, it) } }
             }
         }
 
-        return Offers(texts.last().range.startOffset, last, offers.distinct())
+        return Offers(slash, segment, escapes, offers.distinct())
     }
 
     /** The path Phoenix checks [sigil], a `~p`, by, and the router it checks it in; `null` where one isn't known. */
@@ -232,9 +235,12 @@ internal object VerifiedRoutes {
 
     /** A `~p`'s text up to an interpolation or its end, and where it is. */
     private class Text(val text: String, val range: TextRange) {
+        /** This as [sigil] writes it, its escapes included. */
+        fun written(sigil: Sigil): String = range.shiftLeft(sigil.textRange.startOffset).substring(sigil.text)
+
         /** This up to its first `?`. */
         fun path(sigil: Sigil): Text {
-            val at = range.shiftLeft(sigil.textRange.startOffset).substring(sigil.text).indexOf('?')
+            val at = written(sigil).indexOf('?')
 
             return if (at < 0) this else Text(text.substringBefore('?'), TextRange.from(range.startOffset, at))
         }

@@ -2,6 +2,8 @@ package org.elixir_lang.code_insight.completion.contributor
 
 import com.ericsson.otp.erlang.OtpErlangTuple
 import com.intellij.codeInsight.lookup.Lookup
+import com.intellij.codeInsight.lookup.LookupElement
+import com.intellij.codeInsight.lookup.LookupElementPresentation
 import com.intellij.codeInsight.lookup.LookupManager
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.editor.Document
@@ -544,12 +546,71 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         a typed colon: accepted /events/a:b/edit   def path0, do: ~p"/events/a:b/edit<caret>"
         escaped slashes: accepted /events/a:b/edit   def path1, do: ~p/\/events\/a:b\/edit<caret>/
         right after an interpolation: accepted /edit   def path2(id), do: ~p"/events/#{id}/edit<caret>"
+        a new slash to escape: accepted /edit   def path3(id), do: ~p/\/events\/#{id}\/edit<caret>/
+        nothing typed between slashes: accepted /events/new/done   def path4, do: ~p/\/events\/new\/done<caret>/
         """,
         "a typed colon" to "/events/a:b/<caret>",
         "escaped slashes" to "~p/\\/events\\/a:b\\/<caret>/",
         "right after an interpolation" to "/events/#{id}<caret>",
-        accept = listOf("/events/a:b/edit", "/events/a:b/edit", "/edit"),
+        "a new slash to escape" to "~p/\\/events\\/#{id}<caret>/",
+        "nothing typed between slashes" to "~p/<caret>/",
+        accept = listOf("/events/a:b/edit", "/events/a:b/edit", "/edit", "/edit", "/events/new/done"),
     )
+
+    fun testATypedSegmentHoldingAnEscapeIsReplacedWhole() = assertOffered(
+        """an escaped end: inserted   def path0, do: ~p{/a/{c\}d<caret>}""",
+        "an escaped end" to "~p{/a/{c\\}<caret>}",
+        router = """
+            defmodule DemoWeb.EventsRouter do
+              use Phoenix.Router, helpers: false
+
+              get "/a/{c}d", DemoWeb.PageController, :c
+            end
+        """,
+    )
+
+    /** Each caret's path keeps the segments before the caret's, as it writes them. */
+    fun testAnOfferIsWrittenAtEachCaret() = assertAcceptedAtEachCaret(
+        listOf("~p\"/events/1/ed\"", "~p\"/events/20/ed\"", "~p/\\/events\\/3\\/ed/", "~p\"/events/#{id}/ed\""),
+        listOf("~p/\\/events\\/4\\/ed/", "~p/\\/events\\/50\\/ed/", "~p\"/events/6/ed\""),
+    ) { it.replace("ed", "edit") }
+
+    /** What is typed next goes in each path's own interpolation. */
+    fun testAnOfferIsEscapedForEachCaretsSigil() = assertAcceptedAtEachCaret(
+        listOf("~p\"/events/1/gu\"", "~p/\\/events\\/2\\/gu/", "~p/\\/events\\/#{id}\\/gu/"),
+        listOf("~p/\\/events\\/3\\/gu/", "~p\"/events/4/gu\"", "~p|/events/5/gu|"),
+        typed = "id",
+    ) { it.replace("gu", if (it.startsWith("~p/")) "guests\\/#{id}" else "guests/#{id}") }
+
+    /**
+     * With a caret at the end of each path of a group, the first group's first being `~p"/events/1/..."`, the one offer is
+     * accepted, then [typed] is typed: each path then reads as [accepted] gives it.
+     */
+    private fun assertAcceptedAtEachCaret(vararg groups: List<String>, typed: String = "", accepted: (String) -> String) {
+        phoenixDemo() ?: return
+        enableExpander(myFixture.testRootDisposable)
+        var expected =
+            "defmodule Caret do\n  use Phoenix.VerifiedRoutes, endpoint: DemoWeb.Endpoint, router: DemoWeb.EventsRouter\n\n" +
+                "  def paths(id), do: [${groups.asList().flatten().joinToString()}]\nend\n"
+        caller(expected)
+        demoFile("lib/events_router.ex", EVENTS_ROUTER)
+        warm(Row("the first", "[${groups.first().first().dropLast(1)}<caret>\""))
+
+        myFixture.openFileInEditor(file(CALLER))
+        val editor = myFixture.editor
+        for (group in groups) {
+            val carets = group.map { editor.document.text.indexOf(it) + it.length - 1 }
+            editor.caretModel.moveToOffset(carets.first())
+            carets.drop(1).forEach { editor.caretModel.addCaret(editor.offsetToVisualPosition(it), false) }
+            assertEquals(group.size, editor.caretModel.caretCount)
+            assertNull("the one offer is inserted", myFixture.completeBasic())
+            if (typed.isNotEmpty()) myFixture.type(typed)
+            editor.caretModel.removeSecondaryCarets()
+
+            expected = group.fold(expected) { text, sigil -> text.replace(sigil, accepted(sigil)) }
+            assertEquals(expected.trimEnd(), editor.document.text.trimEnd())
+        }
+    }
 
     fun testARouteThatWarnsIsLeftOut() =
         assertOffered("under a segment: inserted   def path0, do: ~p\"/old/half<caret>\"", "under a segment" to "/old/<caret>")
@@ -682,7 +743,7 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
 
         try {
             val items = myFixture.completeBasic()
-            val accepted = items?.firstOrNull { it.lookupString == row.accept }
+            val accepted = items?.firstOrNull { shown(it) == row.accept }
 
             return "${row.name}: " + when {
                 items == null -> "inserted ${caretLine()}"
@@ -692,13 +753,16 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
                     "accepted ${row.accept} ${caretLine()}"
                 }
                 items.isEmpty() -> "none"
-                else -> "offers ${items.map { it.lookupString }.sorted().joinToString(" ")}"
+                else -> "offers ${items.mapNotNull(::shown).sorted().joinToString(" ")}"
             }
         } finally {
             LookupManager.hideActiveLookup(project)
             replace(document, original)
         }
     }
+
+    /** The text the list shows for [item]. */
+    private fun shown(item: LookupElement): String? = LookupElementPresentation.renderElement(item).itemText
 
     /** [SHAPES_CALLER] with [lines] after the link in `in_h`'s `~H`. */
     private fun inH(vararg lines: String): String =
