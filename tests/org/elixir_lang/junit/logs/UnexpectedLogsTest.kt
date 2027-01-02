@@ -37,6 +37,7 @@ class UnexpectedLogsTest : UnitTestCase() {
         const val DUMB_SERVICE_CATEGORY = "#$DUMB_SERVICE"
         const val DUMB_TASK_CLOSED = "The task is already closed"
         const val SCHEDULING_CATEGORY = "#com.intellij.util.concurrency.SchedulingWrapper"
+        const val PASS_EXECUTOR_CATEGORY = "#com.intellij.codeInsight.daemon.impl.PassExecutorService"
     }
 
     fun testVintage() {
@@ -311,6 +312,15 @@ class UnexpectedLogsTest : UnitTestCase() {
         assertTrue(IgnoredLogs.matches(SCHEDULING_CATEGORY, noStatistics, flushing))
         assertFalse(IgnoredLogs.matches(SCHEDULING_CATEGORY, noStatistics, thrownThrough("org.elixir_lang.Elsewhere", "run")))
         assertFalse(IgnoredLogs.matches(SCHEDULING_CATEGORY, "elixir index failed", flushing))
+    }
+
+    fun testTheInjectedFoldingPassOutlivingItsEditorIsIgnored() {
+        val disposed = "Not valid; editor: disposed"
+        val folding = thrownThrough("com.intellij.codeInsight.folding.impl.InjectedCodeFoldingPass", "doCollectInformation")
+
+        assertTrue(IgnoredLogs.matches(PASS_EXECUTOR_CATEGORY, disposed, folding))
+        assertFalse(IgnoredLogs.matches(PASS_EXECUTOR_CATEGORY, disposed, thrownThrough("org.elixir_lang.Elsewhere", "doCollectInformation")))
+        assertFalse(IgnoredLogs.matches(PASS_EXECUTOR_CATEGORY, "elixir pass failed", folding))
     }
 
     private fun thrownThrough(className: String, method: String = "flush"): NullPointerException =
