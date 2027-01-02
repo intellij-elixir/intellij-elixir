@@ -105,8 +105,6 @@ object ProjectModuleSetupValidator {
         decided: (String) -> Unit = {},
     ): List<MixFolder> {
         val rootUrl = root.url
-        val nested = contentRootUrls.filter { it != rootUrl && VfsUtilCore.isEqualOrAncestor(rootUrl, it) }
-        fun covered(url: String) = nested.any { VfsUtilCore.isEqualOrAncestor(it, url) }
         val folders = listOf(root) + if (!umbrellaApps) emptyList() else Umbrellas.appFoldersInEntry(project, root)
         val canonical = folders.flatMap { folder ->
             val under = VfsUtilCore.getRelativePath(folder, root) ?: return@flatMap emptyList()
@@ -123,7 +121,7 @@ object ProjectModuleSetupValidator {
             // Deps kept in a folder named as a canonical source folder are excluded all the same.
             .mapValues { (_, marks) -> marks.firstOrNull { (_, folderMark) -> folderMark == FolderMark.EXCLUDED } ?: marks.first() }
             .mapValues { (_, mark) -> MixFolder(joined(rootUrl, mark.first), mark.first, mark.second) }
-            .filterValues { !covered(it.url) }
+            .filterValues { contentRootBelow(rootUrl, it.url, contentRootUrls) == null }
             .onEach { (_, folder) -> decided(joined(root.path, folder.relativePath)) }
             .filterValues { it.folderMark == FolderMark.EXCLUDED || root.findFileByRelativePath(it.relativePath)?.isDirectory != false }
 
@@ -142,6 +140,20 @@ object ProjectModuleSetupValidator {
         return marked.filterValues { (url, relativePath, folderMark) ->
             if (actualMarks[url] != null) !marksStay else folderMark == FolderMark.EXCLUDED || markAbove(relativePath) != folderMark
         }.values.toList()
+    }
+
+    /**
+     * The one of [contentRootUrls] below the content root at [rootUrl] whose entry marks the folder at [url], the innermost;
+     * null where [rootUrl]'s does.
+     */
+    internal fun contentRootBelow(rootUrl: String, url: String, contentRootUrls: Collection<String>): String? {
+        val (root, path) = listOf(rootUrl, url).map(VfsUtilCore::urlToPath)
+        return contentRootUrls
+            .filter {
+                val contentRoot = VfsUtilCore.urlToPath(it)
+                Umbrellas.isAtOrUnder(path, contentRoot) && Umbrellas.isAtOrUnder(contentRoot, root, strict = true)
+            }
+            .maxByOrNull(String::length)
     }
 
     private fun joined(folder: String, relativePath: String): String =

@@ -18,6 +18,7 @@ import org.elixir_lang.junit.hangDump
 import org.elixir_lang.mix.project.MIX_EXS
 import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
 import org.elixir_lang.mix.project.mixExs
+import org.elixir_lang.mix.project.mixProject
 import org.elixir_lang.mix.sync.MixSyncTestHelpers.endsWithin
 import java.nio.file.Path
 import kotlin.io.path.invariantSeparatorsPathString
@@ -74,8 +75,8 @@ internal fun assertOnlyAProjectTheScanRuleLetsThroughGetsAModule(parent: Path) {
     folder.opened { project ->
         folder.write(
             "apps/new_app/mix.exs" to mixExs("new_app"),
-            "apps/alpha/test/fixtures/x/mix.exs" to mixExs("x"),
-            "apps/alpha/priv/templates/x/mix.exs" to mixExs("x"),
+            *mixProject("apps/alpha/test/fixtures/x"),
+            *mixProject("apps/alpha/priv/templates/x"),
         )
         folder.refreshed()
 

@@ -40,6 +40,7 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkRows {
     private var mySelectedOtpApps = emptyList<OtpApp>()
     private var myNeedsScan: Boolean = false
     private var myOpensProjectSettingsAfter = false
+    private var myModuleRoots = emptySet<VirtualFile>()
     private var myEmptyModuleFiles = emptySet<String>()
     private var myMissingModuleFiles = emptyMap<VirtualFile, Set<String>>()
 
@@ -84,6 +85,8 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkRows {
         cleanup()
         if (project == null) return
         val held = HeldModules.of(project)
+        // A copy, as the keys alone would hold the map's modules, and a cancelled import is never forgotten.
+        myModuleRoots = ReadAction.computeBlocking<Set<VirtualFile>, Throwable> { held.byRoot().keys.toSet() }
         myEmptyModuleFiles = ReadAction.computeBlocking<Set<String>, Throwable> { held.emptyModuleFiles() }
     }
 
@@ -105,6 +108,7 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkRows {
         mySelectedOtpApps = emptyList()
         myNeedsScan = false
         myOpensProjectSettingsAfter = false
+        myModuleRoots = emptySet()
         myEmptyModuleFiles = emptySet()
         myMissingModuleFiles = emptyMap()
         plannedSdks = null
@@ -156,7 +160,7 @@ class Builder : ProjectImportBuilder<OtpApp>(), TakesSdkRows {
                     Umbrellas.ownDepsPathsOf(projectRoot).forEach { projectRoot.fileSystem.refreshAndFindFileByPath(it) }
                 }
                 myMissingModuleFiles = HeldModules.missingOnDisk(myEmptyModuleFiles)
-                myFoundOtpApps = org.elixir_lang.mix.Project.findOtpApps(null, projectRoot, indicator)
+                myFoundOtpApps = org.elixir_lang.mix.Project.findOtpApps(null, projectRoot, indicator, known = myModuleRoots + myMissingModuleFiles.keys)
                 mySelectedOtpApps = myFoundOtpApps
             }
         }

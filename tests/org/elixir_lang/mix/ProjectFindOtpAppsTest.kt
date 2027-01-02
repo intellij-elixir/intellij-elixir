@@ -2,12 +2,18 @@ package org.elixir_lang.mix
 
 import com.intellij.openapi.progress.EmptyProgressIndicator
 import com.intellij.openapi.roots.ModuleRootManager
+import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VirtualFile
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.junit.writtenFolder
 import org.elixir_lang.mix.project.OtpApp
 import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
 import org.elixir_lang.mix.project.mixExs
 import org.elixir_lang.mix.project.mixExsReturning
+import org.elixir_lang.mix.project.mixProject
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.Path
 
 /** Which folders below a scanned folder hold its apps. */
 class ProjectFindOtpAppsTest : PlatformTestCase() {
@@ -279,7 +285,7 @@ class ProjectFindOtpAppsTest : PlatformTestCase() {
         addMixExs("folder/y", "beta")
         addMixExs("folder/z", "Alpha")
 
-        assertEquals(listOf("Alpha", "beta", "gamma"), appsUnder("folder").map { it.name })
+        assertEquals(listOf("Alpha", "beta", "gamma"), appsUnder(rootOf("folder")).map { it.name })
     }
 
     fun testAppsOfOneNameComeInRootPathOrder() {
@@ -289,29 +295,83 @@ class ProjectFindOtpAppsTest : PlatformTestCase() {
         assertEquals(listOf("/a", "/b"), appPathsInScanOrder("folder"))
     }
 
-    private fun addMixExs(directory: String, app: String) {
-        myFixture.addFileToProject("$directory/mix.exs", mixExs(app))
+    fun testANestedProjectNeedsAProjectsFiles() {
+        val found = mapOf(
+            "formatter" to listOf(".formatter.exs", "lib/a.ex"),
+            "gitignore" to listOf(".gitignore", "lib/a.ex"),
+            "lock" to listOf("mix.lock", "lib/a.ex"),
+            "readme" to listOf("README.md", "lib/a.ex"),
+            "readme_in_lower_case" to listOf("readme.txt", "lib/a.ex"),
+            "with_apps" to listOf("README.md", "apps/a/a.ex"),
+        )
+        val leftOut = mapOf(
+            "bare" to emptyList(),
+            "no_folder" to listOf("README.md", ".formatter.exs", ".gitignore", "mix.lock", "src/a.erl"),
+            "no_file" to listOf("lib/a.ex", "apps/a/a.ex", "config/config.exs"),
+            "lib_a_file" to listOf("README.md", "lib"),
+        )
+        for ((name, files) in found + leftOut) {
+            for (file in files + "mix.exs") myFixture.addFileToProject("repo/$name/$file", if (file == "mix.exs") mixExs(name) else "")
+        }
+
+        assertEquals(found.keys.map { "/$it" }.sorted(), appPaths("repo"))
     }
 
-    private fun addMixExsReturning(directory: String, keywords: String) {
-        myFixture.addFileToProject("$directory/mix.exs", mixExsReturning(keywords))
+    fun testAnUmbrellaBringsItsBareApps() {
+        for (umbrella in listOf("hub", "hub/apps/inner", "fixture", "fixture/apps/inner")) {
+            myFixture.addFileToProject("repo/$umbrella/mix.exs", UMBRELLA_MIX_EXS)
+            myFixture.addFileToProject("repo/$umbrella/apps/a/mix.exs", mixExs("a"))
+        }
+        // `hub`, and the one in `fixture`, which has neither, are projects by their own files.
+        for (umbrella in listOf("hub", "fixture/apps/inner")) myFixture.addFileToProject("repo/$umbrella/README.md", "")
+
+        assertEquals(
+            listOf("/fixture/apps/inner", "/fixture/apps/inner/apps/a", "/hub", "/hub/apps/a", "/hub/apps/inner", "/hub/apps/inner/apps/a"),
+            appPaths("repo"),
+        )
+        assertEquals("scanned itself", listOf("/", "/apps/a", "/apps/inner", "/apps/inner/apps/a"), appPaths("repo/fixture"))
+    }
+
+    fun testAnUmbrellaBringsABareAppItLinksTo() {
+        val dir = FileUtil.createTempDirectory("linked_app", null)
+        for ((path, text) in mixProject("hub", mixExs = UMBRELLA_MIX_EXS) + listOf("shared/alpha/mix.exs" to mixExs("alpha"), "shared/beta/mix.exs" to mixExs("beta"))) {
+            FileUtil.writeToFile(File(dir, path), text)
+        }
+        Files.createSymbolicLink(Files.createDirectory(dir.toPath().resolve("hub/apps")).resolve("alpha"), Path.of("../../shared/alpha"))
+
+        assertEquals(listOf("/hub", "/shared/alpha"), appPathsInScanOrder(writtenFolder(dir)).sorted())
+    }
+
+    fun testABareProjectScannedItselfIsFound() {
+        myFixture.addFileToProject("repo/bare/mix.exs", mixExs("bare"))
+
+        assertEquals(listOf("/"), appPaths("repo/bare"))
+    }
+
+    private fun addMixExs(directory: String, app: String) = addMixProject(directory, mixExs(app))
+
+    private fun addMixExsReturning(directory: String, keywords: String) = addMixProject(directory, mixExsReturning(keywords))
+
+    /** The Mix project in [directory]: its `mix.exs` alone in a folder a test scans, the files `mix new` writes in one below that. */
+    private fun addMixProject(directory: String, mixExs: String) {
+        val files = mixProject(directory, mixExs = mixExs)
+        for ((path, text) in if ('/' in directory) files else files.take(1).toTypedArray()) myFixture.addFileToProject(path, text)
     }
 
     private fun rootOf(rootDirectory: String): VirtualFile = myFixture.tempDirFixture.getFile(rootDirectory)!!
 
-    /** The apps the scan finds under [rootDirectory], in its order: the same in an open project as in an import, before there is one. */
-    private fun appsUnder(rootDirectory: String): List<OtpApp> {
-        val imported = Project.findOtpApps(null, rootOf(rootDirectory), EmptyProgressIndicator())
-        assertEquals("in the open project", imported, Project.findOtpApps(project, rootOf(rootDirectory), EmptyProgressIndicator()))
+    /** The apps the scan finds under [root], in its order: the same in an open project as in an import, before there is one. */
+    private fun appsUnder(root: VirtualFile): List<OtpApp> {
+        val imported = Project.findOtpApps(null, root, EmptyProgressIndicator())
+        assertEquals("in the open project", imported, Project.findOtpApps(project, root, EmptyProgressIndicator()))
         return imported
     }
 
     /** Each app's path relative to [rootDirectory], so `/` is the app at the root, in the scan's order. */
-    private fun appPathsInScanOrder(rootDirectory: String): List<String> {
-        val rootPath = rootOf(rootDirectory).path
+    private fun appPathsInScanOrder(rootDirectory: String): List<String> = appPathsInScanOrder(rootOf(rootDirectory))
 
-        return appsUnder(rootDirectory).map { it.root.path.removePrefix(rootPath).ifEmpty { "/" } }
-    }
+    private fun appPathsInScanOrder(root: VirtualFile): List<String> =
+        appsUnder(root).map { it.root.path.removePrefix(root.path).ifEmpty { "/" } }
 
     /** Each app's path relative to [rootDirectory], so `/` is the app at the root. */
     private fun appPaths(rootDirectory: String): List<String> = appPathsInScanOrder(rootDirectory).sorted()

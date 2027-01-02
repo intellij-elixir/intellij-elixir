@@ -4,6 +4,7 @@ import com.intellij.openapi.progress.EmptyProgressIndicator
 import com.intellij.openapi.vfs.VirtualFile
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.mix.project.mixExs
+import org.elixir_lang.mix.project.mixProject
 
 /** Covers the module-name disambiguation an umbrella import depends on. */
 class ProjectModuleNameForOtpAppsTest : PlatformTestCase() {
@@ -14,8 +15,7 @@ class ProjectModuleNameForOtpAppsTest : PlatformTestCase() {
      */
     private fun umbrellaRoot(): VirtualFile {
         myFixture.addFileToProject("umbrella/mix.exs", mixExs("dup_name"))
-        myFixture.addFileToProject("umbrella/apps/dup_name/mix.exs", mixExs("dup_name"))
-        myFixture.addFileToProject("umbrella/apps/other_app/mix.exs", mixExs("other_app"))
+        for ((path, text) in mixProject("umbrella/apps/dup_name") + mixProject("umbrella/apps/other_app")) myFixture.addFileToProject(path, text)
 
         return myFixture.tempDirFixture.getFile("umbrella")!!
     }

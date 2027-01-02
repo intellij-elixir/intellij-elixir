@@ -21,8 +21,6 @@ import com.intellij.openapi.roots.ModuleJdkOrderEntry
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.OrderRootType
 import com.intellij.openapi.roots.ProjectRootManager
-import com.intellij.openapi.ui.popup.Balloon
-import com.intellij.openapi.ui.popup.JBPopupFactory
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.util.text.StringUtil
@@ -32,6 +30,7 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.testFramework.DumbModeTestUtils
 import com.intellij.testFramework.IndexingTestUtil
+import com.intellij.testFramework.LightVirtualFile
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.VfsTestUtil
@@ -44,6 +43,8 @@ import kotlinx.coroutines.runBlocking
 import org.elixir_lang.Facet
 import org.elixir_lang.facet.FacetModelFixtures
 import org.elixir_lang.facet.SmallIdeFacetHeavyTestCase
+import org.elixir_lang.help.HelpTopic
+import org.elixir_lang.help.RecordingBrowserLauncher
 import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.junit.notifiedOn
@@ -54,11 +55,18 @@ import org.elixir_lang.mix.depsStatus
 import org.elixir_lang.mix.maskMixPackageManager
 import org.elixir_lang.mix.project.FolderMark
 import org.elixir_lang.mix.project.UMBRELLA_MIX_EXS
+import org.elixir_lang.mix.project._import.mixProjectIn
+import org.elixir_lang.mix.project.found.ADD_MODULES
+import org.elixir_lang.mix.project.found.CONFIGURE_CHILD_APP_MODULES
 import org.elixir_lang.mix.project.found.FoundProjects
+import org.elixir_lang.mix.project.found.LEAVE_AS_THEY_ARE
+import org.elixir_lang.mix.project.found.ReopenedFolder
 import org.elixir_lang.mix.project.found.SeenMixProjects
+import org.elixir_lang.mix.project.found.moduleFile
+import org.elixir_lang.mix.project.found.modulesXml
 import org.elixir_lang.mix.project.found.stageUmbrella
-import org.elixir_lang.mix.project.mixExs
 import org.elixir_lang.mix.project.mixExsReturning
+import org.elixir_lang.mix.project.mixProject
 import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.notification.setup_sdk.Notifier
 import org.elixir_lang.notification.setup_sdk.banner
@@ -155,11 +163,6 @@ class SdkNoticesTest : HeavyTestCase() {
 
     /** A scan between fixture steps, returning once its answer is told: by this scan, or by one the steps asked for. */
     private fun scanToldEarly() = scanAndTell(project)
-
-    /** Puts [notification]'s balloon on screen, as showing it does; hiding the balloon closes it. */
-    private fun onScreen(notification: Notification): Balloon = runInEdtAndGet {
-        JBPopupFactory.getInstance().createBalloonBuilder(JLabel(notification.title)).createBalloon().also(notification::setBalloon)
-    }
 
     /**
      * Shows [notifications] in order as the IDE frame's balloon layout does: a new balloon closes the one on screen from
@@ -983,7 +986,7 @@ class SdkNoticesTest : HeavyTestCase() {
         project.service<SeenMixProjects>().seed(emptyList())
         // The last made is neither the first nor the last by name.
         for (name in listOf("alpha", "gamma", "beta")) {
-            WriteAction.run<Throwable> { VfsUtil.saveText(folder.createChildDirectory(this, name).createChildData(this, "mix.exs"), mixExs(name)) }
+            mixProjectIn(VfsTestUtil.createDir(folder, name), name)
             onPooledThread { runBlocking { FoundProjects(project).makeAtOpen() } }
         }
         rescan()
@@ -1418,6 +1421,148 @@ class SdkNoticesTest : HeavyTestCase() {
             ),
             shown().map(Shown::lines),
         )
+    }
+
+    fun testMixProjectsWithoutModulesAreToldInOneInformationNotice() {
+        val three = openWithoutModules(*mixProject("web/elixir", "web_elixir"), *mixProject("web/admin"), *mixProject("integration_test"))
+        assertEquals(
+            listOf(
+                Shown(
+                    MIX_PROJECTS_WITHOUT_MODULES,
+                    listOf("3 Mix projects in this project have no module:", "integration_test, web/admin and web/elixir"),
+                    listOf(ADD_MODULES, LEAVE_AS_THEY_ARE),
+                ),
+            ),
+            shown(openedNotices),
+        )
+        assertEquals(NotificationType.INFORMATION, posted(openedNotices).single().type)
+        close(three)
+
+        openWithoutModules(*mixProject("web"))
+        assertEquals(listOf(listOf("1 Mix project in this project has no module:", "web")), shown(openedNotices).map(Shown::lines))
+    }
+
+    fun testAnUmbrellasAppsAreToldInItsWords() {
+        val alpha = openWithoutModules(*mixProject("hub/apps/alpha"), umbrellas = listOf("hub"))
+        assertEquals(
+            listOf(
+                "<code>hub</code> is an umbrella app; its child app <code>alpha</code> is currently configured as a plain subfolder in <code>hub</code>'s IDE module. $RECOMMENDED",
+            ),
+            withoutModules().lines,
+        )
+        close(alpha)
+
+        val both = openWithoutModules(*mixProject("hub/apps/alpha", "another_name"), *mixProject("hub/apps/beta"), umbrellas = listOf("hub"))
+        assertEquals(
+            listOf(
+                "<code>hub</code> is an umbrella app; its child apps <code>alpha</code> and <code>beta</code> are currently configured as plain subfolders in <code>hub</code>'s IDE module. $RECOMMENDED",
+            ),
+            withoutModules().lines,
+        )
+        close(both)
+
+        openWithoutModules(
+            *mixProject("hub/apps/alpha"), *mixProject("nerves/apps/gamma"), *mixProject("hub/tools"),
+            *mixProject("bare", mixExs = UMBRELLA_MIX_EXS), *mixProject("bare/apps/delta"),
+            umbrellas = listOf("hub", "nerves"),
+        )
+        assertEquals(
+            listOf(
+                "<code>hub</code> is an umbrella app; its child app <code>alpha</code> is currently configured as a plain subfolder in <code>hub</code>'s IDE module. " +
+                    "<code>nerves</code> is an umbrella app; its child app <code>gamma</code> is currently configured as a plain subfolder in <code>nerves</code>'s IDE module. $RECOMMENDED",
+                "3 other Mix projects in this project have no module:",
+                "bare, bare/apps/delta and hub/tools",
+            ),
+            withoutModules().lines,
+        )
+    }
+
+    fun testEachListNamesFiveAndCountsTheRestWhichAlsoGetTheirModules() {
+        val apps = (1..6).map { "app$it" }
+        val tools = (1..6).map { "tool$it" }
+        val opened = openWithoutModules(
+            *apps.flatMap { mixProject("hub/apps/$it").asIterable() }.toTypedArray(),
+            *tools.flatMap { mixProject(it).asIterable() }.toTypedArray(),
+            umbrellas = listOf("hub"),
+        )
+
+        assertEquals(
+            listOf(
+                "<code>hub</code> is an umbrella app; its child apps <code>app1</code>, <code>app2</code>, <code>app3</code>, <code>app4</code>, " +
+                    "<code>app5</code> and 1 more are currently configured as plain subfolders in <code>hub</code>'s IDE module. $RECOMMENDED",
+                "6 other Mix projects in this project have no module:",
+                "tool1, tool2, tool3, tool4, tool5 and 1 more",
+            ),
+            withoutModules().lines,
+        )
+        assertOneLinkMakes(opened, ADD_MODULES, LEAVE_AS_THEY_ARE, LEARN_MORE, modules = listOf(apps, listOf("hub", "plain"), tools).flatten())
+    }
+
+    /** Windows allows no folder of such a name. */
+    fun testAnUmbrellaAppsNameIsTextInItsNotice() {
+        rescan()
+        val answer = project.service<ProjectSdkConditions>().latest.value!!
+        val without = MixProjectsWithoutModules(setOf(LightVirtualFile()), listOf(AppsWithoutModules("h<b>ub", listOf("a<i>"))), listOf("x<u>"))
+
+        val body = noticesOf(answer.copy(withoutModules = without), null).single { it.cause == NoticeCause.MixProjectsWithoutModules }.body
+
+        assertEquals(
+            "<code>h&lt;b&gt;ub</code> is an umbrella app; its child app <code>a&lt;i&gt;</code> is currently configured as a plain subfolder in " +
+                "<code>h&lt;b&gt;ub</code>'s IDE module. $RECOMMENDED<br>1 other Mix project in this project has no module:<br>x&lt;u&gt;",
+            body,
+        )
+    }
+
+    fun testOneLinkMakesTheModules() {
+        val general = openWithoutModules(*mixProject("web"), *mixProject("admin"))
+        assertOneLinkMakes(general, ADD_MODULES, LEAVE_AS_THEY_ARE, modules = listOf("admin", "plain", "web"))
+        close(general)
+
+        val apps = openWithoutModules(*mixProject("hub/apps/alpha"), umbrellas = listOf("hub"))
+        assertOneLinkMakes(apps, CONFIGURE_CHILD_APP_MODULES, LEAVE_AS_THEY_ARE, LEARN_MORE, modules = listOf("alpha", "hub", "plain"))
+    }
+
+    /** Asserts that [opened]'s notice has [links], and that the first leaves it with [modules]. */
+    private fun assertOneLinkMakes(opened: Project, vararg links: String, modules: List<String>) {
+        assertEquals(links.toList(), withoutModules().links)
+
+        click(posted(openedNotices).single { it.title == MIX_PROJECTS_WITHOUT_MODULES }, links.first(), opened)
+
+        awaitAnswer(opened, "no Mix project without a module") { it.withoutModules.folders.isEmpty() }
+        assertEquals(modules, ModuleManager.getInstance(opened).modules.map(Module::getName).sorted())
+    }
+
+    fun testLearnMoreOpensTheUmbrellaTopicAndLeavesTheNoticeUp() {
+        val browser = RecordingBrowserLauncher.install(testRootDisposable)
+        val opened = openWithoutModules(*mixProject("hub/apps/alpha"), umbrellas = listOf("hub"))
+        val notice = posted(openedNotices).single { it.title == MIX_PROJECTS_WITHOUT_MODULES }
+
+        click(notice, LEARN_MORE, opened)
+
+        assertEquals(listOf(HelpTopic.UMBRELLA_PROJECTS.url), browser.urls)
+        rescan(opened)
+        assertFalse("the notice stays", notice.isExpired)
+    }
+
+    /** The open project's notice of the Mix projects without modules. */
+    private fun withoutModules(): Shown = shown(openedNotices).single { it.title == MIX_PROJECTS_WITHOUT_MODULES }
+
+    /**
+     * A project with a Java module at its root, each of [umbrellas] with a module, and the Mix projects in [files], opened
+     * for the first time with a plugin that asks about them.
+     */
+    private fun openWithoutModules(vararg files: Pair<String, String>, umbrellas: List<String> = emptyList()): Project {
+        val folder = ReopenedFolder(createTempDir("without_modules").toPath())
+        folder.write(
+            ".idea/modules.xml" to modulesXml("plain.iml", *umbrellas.map { "$it/$it.iml" }.toTypedArray()),
+            "plain.iml" to moduleFile("JAVA_MODULE"),
+            *umbrellas.flatMap { listOf("$it/$it.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID), "$it/mix.exs" to UMBRELLA_MIX_EXS) }.toTypedArray(),
+            *files,
+        )
+        return openProject(folder.path).also { opened ->
+            SdkFixtures.waitUntil("the Mix projects without modules told") { openedNotices.any { it.title == MIX_PROJECTS_WITHOUT_MODULES } }
+            rescan(opened)
+        }
     }
 
     fun testNeitherABrokenClasspathNorAnUnmarkedFolderStopsARunOrTheDepsCheck() {
@@ -3701,6 +3846,7 @@ class SdkNoticesTest : HeavyTestCase() {
     internal companion object {
         const val ELIXIR_SDK_NOT_VALID = "Elixir SDK not valid"
         const val ERLANG_SDK_MISSING = "Erlang SDK missing"
+        const val MIX_PROJECTS_WITHOUT_MODULES = "Mix projects without modules"
         const val OTP_VERSION_MISMATCH = "OTP version mismatch"
         const val ELIXIR_SDK_WARNING = "Elixir SDK Warning"
         const val PROJECT_STRUCTURE_SUBOPTIMAL = "Elixir: Project Structure Suboptimal"
@@ -3713,8 +3859,12 @@ class SdkNoticesTest : HeavyTestCase() {
             UMBRELLA_SDKS_DIFFER,
             ELIXIR_SDK_WARNING,
             PROJECT_STRUCTURE_SUBOPTIMAL,
+            MIX_PROJECTS_WITHOUT_MODULES,
         )
 
+        const val RECOMMENDED =
+            "For the most accurate code intelligence, we recommend that child apps are configured with their own IDE modules."
+        const val LEARN_MORE = "Learn more"
         const val CHOOSE_ELIXIR_SDK = "Choose Elixir SDK..."
         const val CHOOSE_ERLANG_SDK = "Choose Erlang SDK..."
         const val EDIT_SDK = "Edit SDK..."

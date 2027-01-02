@@ -114,8 +114,8 @@ class DirectoryConfiguratorHeavyTest : SmallIdeFacetHeavyTestCase() {
     /** A deps path an app below keeps in the root's tree is excluded by the root module, which is marked before that app's. */
     fun testADepsPathAnAppBelowKeepsInTheRootsTreeIsExcludedByTheRootModule() {
         val dir = createTempDir("mix_nested_deps_path")
-        FileUtil.writeToFile(File(dir, "mix.exs"), mixExs("hub"))
-        FileUtil.writeToFile(File(dir, "inner/mix.exs"), mixExsReturning("""[app: :inner, deps_path: "../shared"]"""))
+        write(dir, "mix.exs" to mixExs("hub"))
+        write(dir, *mixProject("inner", mixExs = mixExsReturning("""[app: :inner, deps_path: "../shared"]""")))
         File(dir, "shared").mkdirs()
         val root = getVirtualFile(dir)
 
@@ -129,8 +129,7 @@ class DirectoryConfiguratorHeavyTest : SmallIdeFacetHeavyTestCase() {
     /** A deps path one imported app keeps in another's tree is excluded by that app's new module. */
     fun testADepsPathOneAppBelowKeepsInAnothersTreeIsExcludedByItsNewModule() {
         val dir = createTempDir("mix_nested_deps_path_below")
-        FileUtil.writeToFile(File(dir, "hub/mix.exs"), mixExs("hub"))
-        FileUtil.writeToFile(File(dir, "hub/inner/mix.exs"), mixExsReturning("""[app: :inner, deps_path: "../shared"]"""))
+        write(dir, *mixProject("hub"), *mixProject("hub/inner", mixExs = mixExsReturning("""[app: :inner, deps_path: "../shared"]""")))
         File(dir, "hub/shared").mkdirs()
         val hub = getVirtualFile(File(dir, "hub"))
 
@@ -199,7 +198,7 @@ class DirectoryConfiguratorHeavyTest : SmallIdeFacetHeavyTestCase() {
     fun testAProjectsFetchedDependenciesBelowTheFolderGetNoModule() {
         val dir = createTempDir("mix_nested_deps")
         stage(dir, "backend/mix.exs" to "backend")
-        FileUtil.writeToFile(File(dir, "backend/deps/jason/mix.exs"), mixExs("jason"))
+        write(dir, *mixProject("backend/deps/jason"))
 
         configureDirectory(dir)
         PlatformTestUtil.saveProject(project, true)
@@ -228,18 +227,18 @@ class DirectoryConfiguratorHeavyTest : SmallIdeFacetHeavyTestCase() {
     }
 
     fun testOnIntelliJIdeaEachAppBelowTheFolderGetsItsBuildOutput() = assertOnIntelliJIdeaBuildsIn(
-        mapOf("apps/alpha/mix.exs" to mixExs("alpha"), "apps/beta/mix.exs" to mixExs("beta")),
+        mapOf(*mixProject("apps/alpha"), *mixProject("apps/beta")),
         "alpha" to "apps/alpha",
         "beta" to "apps/beta",
     )
 
     fun testOnIntelliJIdeaANestedProjectBuildsInItsOwnFolder() = assertOnIntelliJIdeaBuildsIn(
-        mapOf("mix.exs" to mixExs("hub"), "backend/mix.exs" to mixExs("backend")),
+        mapOf("mix.exs" to mixExs("hub"), *mixProject("backend")),
         "backend" to "backend",
     )
 
     fun testOnIntelliJIdeaSiblingProjectsEachBuildInTheirOwnFolder() = assertOnIntelliJIdeaBuildsIn(
-        mapOf("work/one/mix.exs" to mixExs("one"), "work/two/mix.exs" to mixExs("two")),
+        mapOf(*mixProject("work/one"), *mixProject("work/two")),
         "one" to "work/one",
         "two" to "work/two",
     )
@@ -357,10 +356,7 @@ class DirectoryConfiguratorHeavyTest : SmallIdeFacetHeavyTestCase() {
     /** Opened, a folder with a test fixture `x` of its own project and one of `backend`'s, gets `backend`'s module alone. */
     private fun assertATestFixtureGetsNoModule() {
         val dir = createTempDir("mix_fixture")
-        for (project in listOf("", "backend/")) {
-            FileUtil.writeToFile(File(dir, "${project}mix.exs"), mixExs(project.removeSuffix("/").ifEmpty { "test_app" }))
-            FileUtil.writeToFile(File(dir, "${project}test/fixtures/x/mix.exs"), mixExs("x"))
-        }
+        write(dir, "mix.exs" to mixExs("test_app"), *mixProject("test/fixtures/x"), *mixProject("backend"), *mixProject("backend/test/fixtures/x"))
         writtenFolder(dir)
 
         configureDirectory(dir)
@@ -388,7 +384,7 @@ class DirectoryConfiguratorHeavyTest : SmallIdeFacetHeavyTestCase() {
     private fun assertOnIntelliJIdeaBuildsIn(files: Map<String, String>, vararg builds: Pair<String, String>) {
         onIntelliJIdea()
         val dir = createTempDir("mix_builds")
-        for ((path, text) in files) FileUtil.writeToFile(File(dir, path), text)
+        write(dir, *files.toList().toTypedArray())
         writtenFolder(dir)
 
         configureDirectory(dir)
@@ -423,10 +419,15 @@ class DirectoryConfiguratorHeavyTest : SmallIdeFacetHeavyTestCase() {
     /** The modules of [appsBelow]'s apps. */
     private fun appsBelowModules(): Set<Module> = setOf(moduleNamed("alpha"), moduleNamed("beta"))
 
-    /** Writes each `mix.exs` at its path under [dir] naming its app, and checks the scan finds exactly those apps. */
+    private fun write(dir: File, vararg files: Pair<String, String>) {
+        for ((path, text) in files) FileUtil.writeToFile(File(dir, path), text)
+    }
+
+    /** Writes the Mix project of each `mix.exs` path under [dir], naming its app, and checks the scan finds exactly those apps. */
     private fun stage(dir: File, vararg mixExsToApp: Pair<String, String>) {
         for ((path, app) in mixExsToApp) {
-            FileUtil.writeToFile(File(dir, path), mixExs(app))
+            val folder = path.removeSuffix("mix.exs").removeSuffix("/")
+            if (folder.isEmpty()) write(dir, path to mixExs(app)) else write(dir, *mixProject(folder, app))
         }
         val found = org.elixir_lang.mix.Project.findOtpApps(null, writtenFolder(dir), EmptyProgressIndicator())
         assertEquals("the apps the scan finds", mixExsToApp.map { it.second }.toSet(), found.map(OtpApp::name).toSet())

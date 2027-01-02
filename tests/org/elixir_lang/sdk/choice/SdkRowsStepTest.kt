@@ -21,6 +21,7 @@ import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.mix.project._import.ImportWizard
 import org.elixir_lang.mix.project._import.mixExs
+import org.elixir_lang.mix.project._import.mixProjectIn
 import org.elixir_lang.mix.project._import.mixUmbrella
 import org.elixir_lang.model.psi.config.disableMixDepsCheck
 import org.elixir_lang.sdk.OpenedStructure
@@ -219,7 +220,7 @@ class SdkRowsStepTest : HeavyTestCase() {
     fun testTheImportShowsARowPerTopLevelMixProject() {
         mixUmbrella(workspace, "hub", "alpha", "beta")
         mixUmbrella(workspace, "portal", "gate")
-        mixExs(VfsTestUtil.createDir(workspace, "solo"), "solo")
+        mixProjectIn(VfsTestUtil.createDir(workspace, "solo"), "solo")
 
         assertEquals(listOf("hub", "portal", "solo"), import(project).showRows().rows.map { it.name })
         assertEquals(listOf("Project SDK", "hub", "portal", "solo"), import(null).showRows().rows.map { it.name })
@@ -236,7 +237,7 @@ class SdkRowsStepTest : HeavyTestCase() {
     }
 
     fun testAnUntickedAppHasNoRow() {
-        for (name in listOf("one", "other")) mixExs(VfsTestUtil.createDir(workspace, name), name)
+        for (name in listOf("one", "other")) mixProjectIn(VfsTestUtil.createDir(workspace, name), name)
 
         assertEquals(listOf("other"), import(project).showRows("other").rows.map { it.name })
     }

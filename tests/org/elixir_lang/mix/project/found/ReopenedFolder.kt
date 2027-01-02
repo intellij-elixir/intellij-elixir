@@ -9,6 +9,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.impl.ProjectServiceContainerCustomizer
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.roots.ModuleRootManager
+import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.ui.configuration.DefaultModulesProvider
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtil
@@ -22,6 +23,7 @@ import junit.framework.TestCase.assertTrue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.elixir_lang.isElixirModule
+import org.elixir_lang.jps.shared.ElixirModuleTypeId.ELIXIR_MODULE_TYPE_ID
 import org.elixir_lang.junit.HANG_LIMIT
 import org.elixir_lang.junit.read
 import org.elixir_lang.junit.settleSdkNotices
@@ -33,6 +35,7 @@ import org.elixir_lang.mix.project._import.Builder
 import org.elixir_lang.mix.project.fileOpen
 import org.elixir_lang.mix.project.mixExs
 import org.elixir_lang.mix.project.mixExsReturning
+import org.elixir_lang.mix.project.mixProject
 import org.elixir_lang.mix.sync.MixSyncTestHelpers.endsWithin
 import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.SdkFixtures.fakeHome
@@ -114,6 +117,18 @@ internal fun readSettingsFoundChanged(project: Project) {
     runBlocking { settings.reloadChangedStorageFiles() }
 }
 
+/** Runs [body] with the settings files it changes unread until it ends, as an Update Project leaves them. */
+internal fun holdingSettingsReads(project: Project, body: () -> Unit) {
+    // Internal: nothing public holds the reading.
+    @Suppress("JetBrainsInternalApiUsage") val reads = StoreReloadManager.getInstance(project)
+    @Suppress("JetBrainsInternalApiUsage") reads.blockReloadingProjectOnExternalChanges()
+    try {
+        body()
+    } finally {
+        @Suppress("JetBrainsInternalApiUsage") reads.unblockReloadingProjectOnExternalChanges()
+    }
+}
+
 /** Closes [project] with its settings and modules on disk, as an exit of the IDE leaves them. */
 internal fun closeSaved(project: Project) = runBlocking {
     saveModules(project)
@@ -123,6 +138,14 @@ internal fun closeSaved(project: Project) = runBlocking {
 internal fun moduleNamed(project: Project, name: String): Module =
     ModuleManager.getInstance(project).findModuleByName(name)
         ?: error("no module $name among ${ModuleManager.getInstance(project).modules.map(Module::getName)}")
+
+/** Adds an Elixir module at [root], named for it, to [project], as the user does in New Module. */
+internal fun addModule(project: Project, root: VirtualFile) = runInEdtAndWait {
+    WriteAction.run<Throwable> {
+        val module = ModuleManager.getInstance(project).newModule("${root.path}/${root.name}.iml", ELIXIR_MODULE_TYPE_ID)
+        ModuleRootModificationUtil.addContentRoot(module, root)
+    }
+}
 
 /** Removes the module [name], as Project Structure does. */
 internal fun removeModule(project: Project, name: String) = runInEdtAndWait {
@@ -183,7 +206,7 @@ internal fun assertAMixProjectAddedWhileClosedGetsItsModule(parent: Path) {
     folder.write("mix.exs" to MIX_EXS)
     assertEquals(mapOf("test_app" to listOf(".")), folder.modulesOnceOpened())
 
-    folder.write("extra/mix.exs" to mixExs("extra"))
+    folder.write(*mixProject("extra"))
 
     folder.opened { project ->
         assertEquals(mapOf("test_app" to listOf("."), "extra" to listOf("extra")), folder.modules(project))
@@ -235,6 +258,11 @@ internal fun umbrellaFolder(parent: Path): ReopenedFolder = ReopenedFolder(paren
     write("mix.exs" to UMBRELLA_MIX_EXS, "apps/alpha/mix.exs" to mixExs("alpha"))
 }
 
+/** [umbrellaFolder], where `hub` has a module and `alpha` is a folder of it, opened only before the seen Mix projects were listed. */
+internal fun unseededUmbrellaKeptAsOneModule(parent: Path): ReopenedFolder = umbrellaFolder(parent).apply {
+    write(".idea/modules.xml" to modulesXml("hub.iml"), "hub.iml" to moduleFile(ELIXIR_MODULE_TYPE_ID))
+}
+
 /** What [given] gives `hub` and `alpha` of [umbrellaFolder], the new app `beta` has once the project opens again, as [assertTaken] expects. */
 internal fun assertANewUmbrellaAppTakes(parent: Path, given: (List<Module>) -> Unit, assertTaken: (Module) -> Unit) {
     val folder = umbrellaFolder(parent)
@@ -247,7 +275,7 @@ internal fun assertANewUmbrellaAppTakes(parent: Path, given: (List<Module>) -> U
     folder.opened { project -> assertTaken(moduleNamed(project, "beta")) }
 }
 
-private fun assertIsAnElixirModuleWithItsMixFoldersMarked(module: Module) = read {
+internal fun assertIsAnElixirModuleWithItsMixFoldersMarked(module: Module) = read {
     assertTrue("${module.name} is an Elixir module", module.isElixirModule())
     val contentEntry = ModuleRootManager.getInstance(module).contentEntries.single()
     val isTestSource = contentEntry.sourceFolders.associate { it.url to it.isTestSource }

@@ -12,7 +12,6 @@
                                            order="first"/>
         <configuration.ModuleStructureExtension implementation="org.elixir_lang.sdk.elixir.UmbrellaSdkStructureExtension"/>
 
-        <framework.detector implementation="org.elixir_lang.FrameworkDetector"/>
         <projectImportProvider implementation="org.elixir_lang.mix.project._import.Provider"/>
         <projectImportBuilder implementation="org.elixir_lang.mix.project._import.Builder"/>
         <project.converterProvider id="elixir-include-compiler-output"

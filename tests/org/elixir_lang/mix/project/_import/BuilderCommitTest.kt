@@ -120,7 +120,7 @@ class BuilderCommitTest : HeavyTestCase() {
         val solos = pairedForNext("Import solo", "Solo Erlang", testRootDisposable)
         mixUmbrella(umbrella, "hub", "alpha", "beta")
         mixUmbrella(umbrella, "portal", "gate")
-        mixExs(VfsTestUtil.createDir(umbrella, "solo"), "solo")
+        mixProjectIn(VfsTestUtil.createDir(umbrella, "solo"), "solo")
         val wizard = ImportWizard(project, umbrella, testRootDisposable, builder)
         val rows = wizard.showRows()
 
@@ -279,6 +279,17 @@ class BuilderCommitTest : HeavyTestCase() {
         assertEquals("modules", before, ModuleManager.getInstance(project).modules.size)
         assertIsAnElixirModuleWithItsMixFoldersMarked(made, appRoot("alpha"))
         assertSame(sdk, ModuleRootManager.getInstance(made).sdk)
+    }
+
+    fun testABareNestedProjectIsListedOnlyWithAModule() {
+        for (name in listOf("bare", "elixir", "java", "uncommitted")) mixExs(VfsTestUtil.createDir(umbrella, "apps/$name"), name)
+        moduleAt("elixir", appRoot("elixir"))
+        moduleAt("java", appRoot("java"), JAVA_MODULE)
+        emptyModuleIn(appRoot("uncommitted"))
+
+        val wizard = ImportWizard(project, umbrella, testRootDisposable, builder).listApps()
+
+        assertEquals(listOf("elixir", "java", "uncommitted"), wizard.listed.sorted())
     }
 
     fun testInAHandedModelAnExistingModuleIsLeftAsItIs() {
@@ -748,7 +759,7 @@ class BuilderCommitTest : HeavyTestCase() {
         builder.setProjectRoot(umbrella)
         assertEquals(listOf("alpha"), builder.list.map { it.name })
         val other = tempDir.createVirtualDir("other")
-        mixExs(VfsTestUtil.createDir(other, "apps/beta"), "beta")
+        mixProjectIn(VfsTestUtil.createDir(other, "apps/beta"), "beta")
 
         builder.setProjectRoot(other)
 
@@ -756,9 +767,10 @@ class BuilderCommitTest : HeavyTestCase() {
     }
 
     fun testAnAppsDepsPathHoldsNoAppAndIsExcluded() {
-        val alpha = VfsTestUtil.createDir(umbrella, "apps/alpha")
+        app("alpha")
+        val alpha = appRoot("alpha")
         VfsTestUtil.createFile(alpha, "mix.exs", mixExsReturning("""[app: :alpha, deps_path: "vendor"]"""))
-        mixExs(VfsTestUtil.createDir(alpha, "vendor/jason"), "jason")
+        mixProjectIn(VfsTestUtil.createDir(alpha, "vendor/jason"), "jason")
         importing("alpha", "jason")
         assertEquals(listOf("alpha"), builder.list.map { it.name })
 
@@ -896,8 +908,7 @@ class BuilderCommitTest : HeavyTestCase() {
 
     /** The app [name] under the umbrella's `apps/`. */
     private fun app(name: String): String {
-        val root = VfsTestUtil.createDir(umbrella, "apps/$name")
-        mixExs(root, name)
+        mixProjectIn(VfsTestUtil.createDir(umbrella, "apps/$name"), name)
         return name
     }
 

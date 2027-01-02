@@ -123,16 +123,16 @@ class OpenProcessorHeavyTest : HeavyTestCase() {
 
     fun testAProjectsFetchedDependenciesBelowTheFolderGetNoModule() = opened(
         ::fileOpen,
-        "backend/mix.exs" to mixExs("backend"),
-        "backend/deps/jason/mix.exs" to mixExs("jason"),
+        *mixProject("backend"),
+        *mixProject("backend/deps/jason"),
     ) { project ->
         assertEquals(setOf("test_app", "backend"), ModuleManager.getInstance(project).modules.map(Module::getName).toSet())
     }
 
     fun testAFolderWithAppsBelowAndNoMixExsGetsTheirBuildOutput() = opened(
         ::fileOpen,
-        "apps/alpha/mix.exs" to mixExs("alpha"),
-        "apps/beta/mix.exs" to mixExs("beta"),
+        *mixProject("apps/alpha"),
+        *mixProject("apps/beta"),
         rootMixExs = false,
     ) { project ->
         for (app in listOf("alpha", "beta")) assertBuildsIn(project, app, "apps/$app")
@@ -140,7 +140,7 @@ class OpenProcessorHeavyTest : HeavyTestCase() {
     }
 
     fun testOnIntelliJIdeaANestedProjectBuildsInItsOwnFolder() =
-        opened(::fileOpen, "backend/mix.exs" to mixExs("backend")) { project -> assertBuildsIn(project, "backend", "backend") }
+        opened(::fileOpen, *mixProject("backend")) { project -> assertBuildsIn(project, "backend", "backend") }
 
     fun testOnIntelliJIdeaAnUmbrellaRootOwnsNoBuildOutput() = opened(
         ::fileOpen,

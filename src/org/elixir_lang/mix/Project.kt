@@ -47,6 +47,7 @@ import org.elixir_lang.mix.project.ProjectModuleSetupValidator
 import org.elixir_lang.mix.project.canonicalFolderMarks
 import org.elixir_lang.mix.project.found.Umbrellas
 import org.elixir_lang.mix.project.found.folder
+import org.elixir_lang.mix.project.found.takeFoldersOffModulesAround
 import org.elixir_lang.mix.sync.MixDepsSyncService
 import org.elixir_lang.mix.sync.SyncRequest
 import org.elixir_lang.module.onceInProject
@@ -78,20 +79,28 @@ object Project {
     suspend fun findOtpApps(project: Project, root: VirtualFile): List<OtpApp> =
         withContext(Dispatchers.IO) { coroutineToIndicator { indicator -> findOtpApps(project, root, indicator) } }
 
-    /** The Mix projects at and under [root] that [ScanRule] lets through, in the open [project], or null before there is one. */
-    fun findOtpApps(project: Project?, root: VirtualFile, indicator: ProgressIndicator): List<OtpApp> {
+    /**
+     * The Mix projects at and under [root] that [ScanRule] lets through, in the open [project], or null before there is one.
+     * [root] and [known] folders need only a `mix.exs` to be one ([projectsAmong]).
+     */
+    fun findOtpApps(project: Project?, root: VirtualFile, indicator: ProgressIndicator, known: Collection<VirtualFile> = emptyList()): List<OtpApp> {
         refreshMixFolders(listOf(root), goingDown = true)
 
         val elixirRoots = project?.let(::elixirContentRoots).orEmpty()
-        return otpAppsIn(project, walk(ScanRule(project, root, elixirRoots), indicator), elixirRoots)
+        return otpAppsIn(project, walk(ScanRule(project, root, elixirRoots), indicator), elixirRoots, known + root)
     }
 
     /**
      * The Mix projects at and under each of the open [project]'s [roots], outermost first, leaving out a root an earlier
      * one's scan went into, and those in the folders [alsoIn] that a scan of the project's folder, or else of the folder
-     * holding each, would go into.
+     * holding each, would go into. All of these folders, and [known] ones, need only a `mix.exs` to be one ([projectsAmong]).
      */
-    suspend fun findOtpApps(project: Project, roots: Collection<VirtualFile>, alsoIn: Collection<VirtualFile>): List<OtpApp> =
+    suspend fun findOtpApps(
+        project: Project,
+        roots: Collection<VirtualFile>,
+        alsoIn: Collection<VirtualFile>,
+        known: Collection<VirtualFile> = emptyList(),
+    ): List<OtpApp> =
         withContext(Dispatchers.IO) {
             coroutineToIndicator { indicator ->
                 val elixirRoots = elixirContentRoots(project)
@@ -107,7 +116,7 @@ object Project {
                         .filter { it in folders && !isInDepsOfProjectAbove(it, projectFolder) }
                 }
 
-                otpAppsIn(project, entered, elixirRoots)
+                otpAppsIn(project, entered, elixirRoots, known + roots + alsoIn)
             }
         }
 
@@ -249,21 +258,61 @@ object Project {
     }
 
     /**
-     * The Mix projects in [folders], without the fetched dependencies among them, by name. One that links lead to as well
+     * The Mix projects in [folders], without the fetched dependencies among them and with only those [projectsAmong] them
+     * gives, where the content roots of [project]'s modules are [known] too, by name. One that links lead to as well
      * is given once: at the one of [elixirRoots] that is its module's, or else at another module's content root, or else at
      * its real path, or else at the first path found.
      */
-    private fun otpAppsIn(project: Project?, folders: Collection<VirtualFile>, elixirRoots: Set<VirtualFile>): List<OtpApp> {
+    private fun otpAppsIn(
+        project: Project?,
+        folders: Collection<VirtualFile>,
+        elixirRoots: Set<VirtualFile>,
+        known: Collection<VirtualFile> = emptyList(),
+    ): List<OtpApp> {
         val moduleRoots = project?.let { ReadAction.nonBlocking(Callable { it.validContentRoots().toSet() }).executeSynchronously() }.orEmpty()
         val foundOtpApps = folders.mapNotNull(::createImportedOtpApp)
         val kept = Umbrellas.keptProjects(foundOtpApps.associate { it.root to Umbrellas.ownDepsPathsOf(it.root) })
+        val projects = projectsAmong(project, kept, moduleRoots + known)
 
         // The path is chosen before the fetched dependencies go: one dropped at its own path would come back at another.
         return foundOtpApps
             .sortedWith(compareBy({ it.root !in elixirRoots }, { it.root !in moduleRoots }, { it.root.path != it.root.canonicalPath }))
             .distinctBy { it.root.canonicalPath }
-            .filter { it.root in kept }
+            .filter { it.root in kept && it.root.canonicalPath in projects }
             .sortedWith(byName<OtpApp> { it.name }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.root.path })
+    }
+
+    /**
+     * The real paths of those of [folders], each holding a `mix.exs`, that are more than a fixture or a template of a Mix
+     * project: the [known] ones, those that hold what a project does ([holdsProjectsFiles]), and the apps of any umbrella
+     * among these, through umbrellas that are apps.
+     */
+    private fun projectsAmong(project: Project?, folders: Collection<VirtualFile>, known: Collection<VirtualFile>): Set<String> {
+        val knownPaths = known.mapTo(HashSet()) { it.canonicalPath }
+        val (projects, others) = folders.partition { it.canonicalPath in knownPaths || holdsProjectsFiles(it) }
+        val paths = projects.mapNotNullTo(HashSet()) { it.canonicalPath }
+        if (others.isNotEmpty()) {
+            paths += ReadAction.nonBlocking(Callable {
+                Umbrellas.projectFoldersOf(project, projects).mapNotNull { it.canonicalPath }
+            }).executeSynchronously()
+        }
+        return paths
+    }
+
+    /** Whether [folder] holds both a file and a folder that [isPartOfAProject]. */
+    private fun holdsProjectsFiles(folder: VirtualFile): Boolean {
+        val (folders, files) = folder.children.filter(::isPartOfAProject).partition(VirtualFile::isDirectory)
+        return folders.isNotEmpty() && files.isNotEmpty()
+    }
+
+    /**
+     * Whether [file], beside a `mix.exs`, is a folder where a project's code or an umbrella's apps go, or a file that
+     * `mix new` or Mix writes there, and a fixture's seldom has.
+     */
+    internal fun isPartOfAProject(file: VirtualFile): Boolean {
+        val name = file.name
+        return if (file.isDirectory) name == "lib" || name == "apps"
+        else name == ".formatter.exs" || name == ".gitignore" || name == "mix.lock" || name.startsWith("README", ignoreCase = true)
     }
 
     /**
@@ -301,8 +350,9 @@ object Project {
      * The modules of [otpApps], each created in the [ModuleShape] of this IDE, in [handedModuleModel] or else the
      * project's, where a module rooted at the app under its name or path name is reused. A handed model is left to its
      * caller to commit, as Project Structure commits its own on OK, and gains modules alone, so dropping it undoes
-     * them all; the project's is committed here. Each module gets the Elixir facet where its type takes one, one new in a
-     * handed model into that model, and a reused one that takes it gets its Mix folders marked too.
+     * them all; the project's is committed here, and each new module takes its folders off the modules around it. Each
+     * module gets the Elixir facet where its type takes one, one new in a handed model into that model, and a reused one
+     * that takes it gets its Mix folders marked too.
      * The apps' Mix dependency libraries are synced once their model commits. An app of [replacing] is made in place of
      * the module there, under its name and in its file. An app that isn't [stillThere] gets none.
      */
@@ -339,6 +389,10 @@ object Project {
             // A new module's root model already marked its folders; a reused one is marked as it converts.
             for ((index, module) in modules.withIndex()) {
                 if (rootModels[index] == null) makeElixirModule(module, listOf(apps[index].root), importedRoots) else addElixirFacet(module)
+            }
+
+            if (handedModuleModel == null) {
+                takeFoldersOffModulesAround(project, modules.indices.filter { rootModels[it] != null }.associate { apps[it].root to modules[it] })
             }
         }
         syncDepsOnceAdded(project, modules)
@@ -527,7 +581,10 @@ object Project {
     internal fun isMixProject(directory: VirtualFile?): Boolean = directory?.let(::findMixExs) != null
 
     /** Those of [otpApps], found by an earlier scan, that are still Mix projects: a folder or its `mix.exs` may have gone since. */
-    internal fun stillThere(otpApps: List<OtpApp>): List<OtpApp> = otpApps.filter { it.root.isValid && isMixProject(it.root) }
+    internal fun stillThere(otpApps: List<OtpApp>): List<OtpApp> = otpApps.filter { isStillMixProject(it.root) }
+
+    /** Whether [folder], found by an earlier scan, still holds a Mix project. */
+    internal fun isStillMixProject(folder: VirtualFile): Boolean = folder.isValid && isMixProject(folder)
 
     /** Whether [folder] is in the deps folder of a Mix project above it, and below [top] where that holds it. */
     private fun isInDepsOfProjectAbove(folder: VirtualFile, top: VirtualFile? = null): Boolean =

@@ -18,6 +18,8 @@ import com.intellij.openapi.projectRoots.impl.ProjectJdkImpl
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.roots.OrderRootType
+import com.intellij.openapi.ui.popup.Balloon
+import com.intellij.openapi.ui.popup.JBPopupFactory
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.util.text.StringUtil
@@ -29,6 +31,7 @@ import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.TestActionEvent
 import com.intellij.testFramework.UsefulTestCase
 import com.intellij.testFramework.registerOrReplaceServiceInstance
+import com.intellij.testFramework.runInEdtAndGet
 import com.intellij.testFramework.runInEdtAndWait
 import com.intellij.util.messages.MessageBus
 import junit.framework.TestCase.assertEquals
@@ -91,6 +94,14 @@ internal fun cantRunNotices(bus: MessageBus, disposable: Disposable): () -> List
     }
 
     return { synchronized(notices) { notices.filter { (text, _) -> text.startsWith("Can't run") } } }
+}
+
+/**
+ * Puts [notification]'s balloon on screen, as showing it does; hiding the balloon closes it. A notice replaced with no
+ * balloon counts as closed by the user.
+ */
+internal fun onScreen(notification: Notification): Balloon = runInEdtAndGet {
+    JBPopupFactory.getInstance().createBalloonBuilder(JLabel(notification.title)).createBalloon().also(notification::setBalloon)
 }
 
 /** Clicks [notification]'s link [link] in [project], none for an import's, from a component, as a balloon's link is. */
