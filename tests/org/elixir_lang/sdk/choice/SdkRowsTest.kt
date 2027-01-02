@@ -161,6 +161,24 @@ class SdkRowsTest : HeavyTestCase() {
         assertEquals("Rows older", row.shown)
     }
 
+    fun testARowKeepsTheSdkItShowsOnceTheUserPicksItAgain() {
+        val release = toolManager.holdsTheOffer()
+        working("Rows newest")
+        val row = loneRow(folder()).moduleRows.single()
+        val projectRow = rows(folder()).projectRow!!
+        for (asked in listOf(row, projectRow)) {
+            assertEquals("Rows newest", asked.shown)
+            asked.pick("Rows newest")
+        }
+
+        release.countDown()
+        waitForEntry(row)
+        waitForEntry(projectRow)
+
+        assertEquals("Rows newest", row.shown)
+        assertEquals("Rows newest", projectRow.shown)
+    }
+
     fun testARowKeepsAPlainPickItWouldHaveOpenedOn() {
         val older = working("Rows older", "1.17.3")
         val row = loneRow(opensOn = StartingPick(working("Rows newest"))).moduleRows.single()
@@ -212,7 +230,7 @@ class SdkRowsTest : HeavyTestCase() {
 
     fun testAnEntryTheUserPickedThatMadeNoSdkLeavesNoPickOfTheirs() {
         toolManager.pinsWhoseErlangIsGone()
-        working("Rows newest")
+        val newest = working("Rows newest")
         val rows = loneRow(folder())
         val row = rows.moduleRows.single()
         waitForEntry(row)
@@ -223,6 +241,10 @@ class SdkRowsTest : HeavyTestCase() {
 
         assertEquals("Rows newest", row.shown)
         assertNull(rows.startingPick().sdk)
+
+        row.pick("Rows newest")
+
+        assertSame("once they pick the SDK it fell back to", newest, rows.startingPick().sdk)
     }
 
     fun testAProjectSdkRowWhosePinsMadeTheRefusedSdkItOpenedOnStaysOnIt() {

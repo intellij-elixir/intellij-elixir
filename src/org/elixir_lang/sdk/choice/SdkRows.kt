@@ -801,20 +801,15 @@ internal class SdkRows @RequiresEdt constructor(
                     row.touchedBefore = row.touched
                     row.usersSdkBefore = row.usersSdk
                 }
-                if (it.stateChange != ItemEvent.SELECTED) return@addItemListener
-                // Making the entries reopens rows after it says why one made no SDK.
-                if (!confirming) row.forgetRefusedEntry()
-                if (row === projectRow) projectRowChanged()
-                if (!selecting) {
-                    row.touched = true
-                    row.usersSdk = tableSdkOf(row.combo.selectedItem)
-                    notTakenLine.say(null)
-                }
-                // "<None>" stands in only while there is no project SDK; a module row picking it reads the project SDK.
-                if (row.showsNone && row.rowTarget != null && model.projectSdk != null) bySelf(row::reopen)
-                entriesFollow()
-                // Later, once the change that selected it is done.
-                invokeLaterAtModalityOf(rowsPanel, { !scope.isActive }) { followed() }
+                if (it.stateChange == ItemEvent.SELECTED && selecting) picked(row)
+            }
+            // The user's pick, which fires no item event when it is what the row shows.
+            row.combo.addActionListener {
+                if (selecting) return@addActionListener
+                row.touched = true
+                row.usersSdk = tableSdkOf(row.combo.selectedItem)
+                notTakenLine.say(null)
+                picked(row)
             }
         }
         // As Manage SDKs... changes them.
@@ -841,17 +836,25 @@ internal class SdkRows @RequiresEdt constructor(
             },
         )
         opensOn?.sdk?.let { elixirSdks[it] }?.let { pick ->
-            val row = plannedRows.single()
-            row.combo.setSelectedSdk(pick)
-            // The user's, also where the row had opened on it, which selects nothing anew.
-            row.touched = true
-            row.usersSdk = tableSdkOf(row.combo.selectedItem)
+            plannedRows.single().combo.setSelectedSdk(pick)
         }
         reoffer()
         readHomes()
         // Each folder on its own.
         plannedRows.forEach(::ask)
         if (moduleRows.any { it.module != null }) followAnalysis()
+    }
+
+    /** What every pick in [row] brings, the user's or the row's own. */
+    private fun picked(row: Row) {
+        // Making the entries reopens rows after it says why one made no SDK.
+        if (!confirming) row.forgetRefusedEntry()
+        if (row === projectRow) projectRowChanged()
+        // "<None>" stands in only while there is no project SDK; a module row picking it reads the project SDK.
+        if (row.showsNone && row.rowTarget != null && model.projectSdk != null) bySelf(row::reopen)
+        entriesFollow()
+        // Later, once the change that selected it is done.
+        invokeLaterAtModalityOf(rowsPanel, { !scope.isActive }) { followed() }
     }
 
     private fun bySelf(select: () -> Unit) {

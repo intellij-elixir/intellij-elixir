@@ -286,6 +286,16 @@ class SdkRowsDialogTest : HeavyTestCase() {
         assertTrue(ModuleRootManager.getInstance(alpha).isSdkInherited)
     }
 
+    fun testPickingWhatTheRowsShowWritesNothing() {
+        projectSdk(working("Rows project"))
+        inheriting("alpha")
+        owning("beta", working("Rows own"))
+
+        val answer = ask { for (row in sdkRows.rows) row.pick(row.shown) }
+
+        assertEquals(SdkRowsAnswer(null, emptyMap(), null), answer)
+    }
+
     fun testOnKeepAModuleRowOnProjectSdkShowsNone() {
         SdkFixtures.projectJdk(project, "JDK 21", testRootDisposable)
         working("Rows Elixir")

@@ -1089,6 +1089,38 @@ class SdkRowsStepTest : HeavyTestCase() {
         assertEquals("only the other row keeps it", setOf(step.sdkRows.projectRow!!.name), step.outlined().keys)
     }
 
+    fun testPickingWhatARowShowsEndsTheReasonOfItsEntry() {
+        working("Step working")
+        toolManager.pinsWhoseErlangIsGone()
+        val step = step(newProject())
+        waitUntilBothHoldTheEntry(step)
+        assertFalse(step.next())
+        val projectRow = step.sdkRows.projectRow!!
+        assertEquals(setOf(projectRow.name, step.moduleRow.name), step.outlined().keys)
+
+        step.moduleRow.pick(step.moduleRow.shown)
+        SdkFixtures.settle()
+        assertEquals("only the other row keeps it", setOf(projectRow.name), step.outlined().keys)
+
+        projectRow.pick("Step working")
+        SdkFixtures.settle()
+        assertEquals(emptyMap<String, String>(), step.outlined())
+    }
+
+    fun testPickingTheProjectSdkShownEndsTheReasonOfARowThatInheritsIt() {
+        working("Step working")
+        toolManager.pinsWhoseErlangIsGone()
+        val step = step(newProject())
+        waitUntilBothHoldTheEntry(step)
+        assertFalse(step.next())
+        assertTrue(step.moduleRow.inherits)
+
+        step.sdkRows.projectRow!!.pick("Step working")
+        SdkFixtures.settle()
+
+        assertEquals(emptyMap<String, String>(), step.outlined())
+    }
+
     fun testAProjectSdkPickedEndsTheReasonOfARowThatInheritsIt() {
         working("Step newer", "1.19.0")
         working("Step older")
