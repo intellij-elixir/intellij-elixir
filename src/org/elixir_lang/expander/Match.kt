@@ -11,6 +11,7 @@ import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.lowering.Meta
 import org.elixir_lang.lowering.ParserOptions
+import org.elixir_lang.psi.ArityInterval
 
 /**
  * `elixir_clauses:match/6`: [pattern] expanded as a pattern, after the right side took [before] to [after].
@@ -164,7 +165,7 @@ private fun isPatternMacro(node: ElixirAst, level: ElixirLanguageLevel): Boolean
     val arguments = (node as? ElixirAst.Call)?.arguments ?: return false
     val name = (node.callee as? ElixirAst.Literal.Atom)?.name
 
-    return name == null || !specialForm(name, arguments.size, level) && !isSignedNumber(name, arguments)
+    return name == null || !specialForm(name, ArityInterval.exactly(arguments.size), level) && !isSignedNumber(name, arguments)
 }
 
 /** Whether [node] is, or once expanded may be or hold, a bitstring. */

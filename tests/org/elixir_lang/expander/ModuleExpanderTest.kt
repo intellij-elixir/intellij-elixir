@@ -1132,6 +1132,28 @@ class ModuleExpanderTest : MacroOutputDepthTestCase() {
             """.trimIndent()
         }
 
+    /** `with()` is a call, here of the module's own macro, whose expansion Elixir before 1.18 refuses beside a bitstring. */
+    fun testAPatternReadsAMacroNamedAsASpecialForm() =
+        assertLevels(
+            """
+            defmodule A do
+              defmacrop with(), do: quote(do: <<1>>)
+              def f(<<a>> = with()), do: a
+            end
+            """.trimIndent(),
+            LEVELS,
+        ) { version ->
+            """
+            top expanded {} next 0 context ${topContext(version, "Elixir.A")}
+            module Elixir.A ${if (isBefore(version, "1.18.0-rc.0")) "stopped `with()`" else "compiled"}
+              defmacrop with/0 line 2 clauses 1
+              def f/1 line 3 clauses 1
+              body: expanded {} next 0 context [Elixir.A]
+              defmacrop with/0: expanded {} next 0
+              def f/1: ${if (isBefore(version, "1.18.0-rc.0")) "unported `with()`" else "expanded {a:0} next 1"}
+            """.trimIndent()
+        }
+
     /** An unnamed macro may be the one a later local call reaches, as `m/1`'s first clause here, so the call declines. */
     fun testALocalMacroCallAfterAnUnnamedDefinitionDeclines() =
         assertLevels(

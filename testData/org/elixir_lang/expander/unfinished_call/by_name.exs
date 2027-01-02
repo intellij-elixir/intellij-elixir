@@ -3,6 +3,42 @@ WALK (WRITE; acc)
 end
 _ = W.go(TEXT, [])
 
+#--- pair config module
+WALK for()
+  def for(), do: WRITE
+end
+_ = W.go(TEXT, [])
+
+#--- pair config module
+WALK try()
+  def try(), do: WRITE
+end
+_ = W.go(TEXT, [])
+
+#--- pair config module
+WALK receive()
+  def receive(), do: WRITE
+end
+_ = W.go(TEXT, [])
+
+#--- pair config module
+WALK with()
+  def with(), do: WRITE
+end
+_ = W.go(TEXT, [])
+
+#--- pair config module
+WALK unquote(:"::")(1)
+  def unquote(:"::")(_), do: WRITE
+end
+_ = W.go(TEXT, [])
+
+#--- pair config module
+WALK unquote(:&)(1, 2)
+  def unquote(:&)(_, _), do: WRITE
+end
+_ = W.go(TEXT, [])
+
 #--- writes config module
 WALK (System.put_env("A", "b"); acc)
 end

@@ -20,6 +20,7 @@ import org.elixir_lang.expander.rescueHead
 import org.elixir_lang.expander.sizeAndUnitArguments
 import org.elixir_lang.expander.specialForm
 import org.elixir_lang.lowering.ElixirAst
+import org.elixir_lang.psi.ArityInterval
 import java.util.Collections
 import java.util.EnumSet
 import java.util.IdentityHashMap
@@ -323,25 +324,29 @@ internal class UnseenCode(private val evaluation: Evaluation) {
 
         val name = (node.callee as? ElixirAst.Literal.Atom)?.name ?: return all(args) && callsAValue(node, frame, functions)
 
-        if (name in FUNCTIONS) functionsMade += Triple(node, frame, functions)
+        val isSpecialForm = specialForm(name, ArityInterval.exactly(args.size), run.level)
 
-        when (name) {
-            "receive" -> return false
-            "::" -> return args.let { (value, spec) -> all(sizeAndUnitArguments(spec) + value) }
-            "try" -> args.single().let { takes(evaluation.clausesAt(it, "rescue"), evaluation.clausesAt(it, "catch"), frame) }
-            "for" -> return all(args) && comprehends(args)
-            "&" -> return capture(node, frame) ?: all(args)
-            "super" -> {
-                val definition = evaluation.superOf(node, frame) ?: return false
+        if (isSpecialForm) {
+            if (name in FUNCTIONS) functionsMade += Triple(node, frame, functions)
 
-                return all(args) && clauses(frame.module.module, definition.name, args.size, given()) { frame.module }
+            when (name) {
+                "receive" -> return false
+                "::" -> return args.let { (value, spec) -> all(sizeAndUnitArguments(spec) + value) }
+                "try" -> args.single().let { takes(evaluation.clausesAt(it, "rescue"), evaluation.clausesAt(it, "catch"), frame) }
+                "for" -> return all(args) && comprehends(args)
+                "&" -> return capture(node, frame) ?: all(args)
+                "super" -> {
+                    val definition = evaluation.superOf(node, frame) ?: return false
+
+                    return all(args) && clauses(frame.module.module, definition.name, args.size, given()) { frame.module }
+                }
             }
         }
 
         return all(args) && when {
             own != null -> local(name, args.size, given(), frame, args)
             // Any other is a definition, which the walk runs, or a call its expansion didn't reach.
-            else -> name in CLAUSE_PARTS || specialForm(name, args.size, run.level)
+            else -> name in CLAUSE_PARTS || isSpecialForm
         }
     }
 
