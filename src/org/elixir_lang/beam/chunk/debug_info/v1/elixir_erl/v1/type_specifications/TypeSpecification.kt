@@ -6,15 +6,18 @@ import org.elixir_lang.Macro
 import org.elixir_lang.Macro.expr
 import org.elixir_lang.Macro.variable
 import org.elixir_lang.NameArity
+import org.elixir_lang.beam.MacroNameArity
 import org.elixir_lang.beam.chunk.debug_info.logger
 import org.elixir_lang.beam.chunk.debug_info.v1.elixir_erl.v1.TypeSpecifications
 import org.elixir_lang.beam.chunk.debug_info.v1.elixir_erl.v1.type_specifications.TypeSpecification.Companion.defaultQuoted
 import org.elixir_lang.beam.chunk.debug_info.v1.elixir_erl.v1.type_specifications.TypeSpecification.Companion.namedToQuoted
 import org.elixir_lang.beam.term.inspect
+import org.elixir_lang.call.Visibility
 import org.elixir_lang.code.InspectAtom
 import org.elixir_lang.code.sanitizeErlangVariableName
 import org.elixir_lang.otpErlangList
 import org.elixir_lang.otpErlangTuple
+import org.elixir_lang.psi.call.name.Function.DEFMACRO
 
 const val TYPE = "type"
 
@@ -1010,17 +1013,28 @@ object Function {
     private fun parameterString(index: Int): String = "p${index + 1}"
 }
 
+/** A callback, its [function] and [arity] as `behaviour_info(:callbacks)` lists them: `MACRO-name` for a `@macrocallback`. */
 data class Callback(val function: String, val arity: Long, val body: OtpErlangObject) : TypeSpecification() {
+    private val declared = MacroNameArity(Visibility.PUBLIC, function, arity.toInt())
+
+    private val isMacro: Boolean = declared.macro == DEFMACRO
+
+    /** The module attribute that declares it. */
+    val attributeName: String = if (isMacro) "macrocallback" else "callback"
+
+    /** The name and arity its `@callback` or `@macrocallback` declares. */
+    val nameArity: NameArity = declared.toNameArity()
+
     override fun toString(): String = _string
 
     private val quotedList by lazy {
         Function
-                .toQuotedList(function, arity, body)
+                .toQuotedList(nameArity.name, nameArity.arity.toLong(), if (isMacro) withoutCaller(body) else body)
                 .map {
                     expr(
                             "@",
                             expr(
-                                    "callback",
+                                    attributeName,
                                     it
                             )
                     )
@@ -1050,6 +1064,27 @@ data class Callback(val function: String, val arity: Long, val body: OtpErlangOb
 
                     null
                 }
+
+        /** Each clause of [body] without its first argument, the caller, which a `@macrocallback` doesn't write. */
+        private fun withoutCaller(body: OtpErlangObject): OtpErlangObject =
+                (body as? OtpErlangList)?.map(::clauseWithoutCaller)?.let(::otpErlangList) ?: body
+
+        private fun clauseWithoutCaller(clause: OtpErlangObject): OtpErlangObject =
+                when (((clause as? OtpErlangTuple)?.elementAt(2) as? OtpErlangAtom)?.atomValue()) {
+                    "bounded_fun" -> withParts(clause) { parts -> parts.take(1).map(::clauseWithoutCaller) + parts.drop(1) }
+                    "fun" -> withParts(clause) { parts ->
+                        parts.take(1).map { product -> withParts(product) { it.drop(1) } } + parts.drop(1)
+                    }
+                    else -> clause
+                }
+
+        /** [form], a `{:type, _, _, parts}`, its parts as [change] gives them. */
+        private fun withParts(form: OtpErlangObject, change: (List<OtpErlangObject>) -> List<OtpErlangObject>): OtpErlangObject {
+            val type = (form as? OtpErlangTuple)?.takeIf { it.arity() == 4 } ?: return form
+            val parts = type.elementAt(3) as? OtpErlangList ?: return form
+
+            return otpErlangTuple(type.elementAt(0), type.elementAt(1), type.elementAt(2), otpErlangList(change(parts.toList())))
+        }
     }
 }
 
@@ -1120,7 +1155,11 @@ data class Opaque(val name: String, val inputs: OtpErlangList, val output: OtpEr
     }
 }
 
+/** An optional callback, its [name] and [arity] as `behaviour_info(:optional_callbacks)` lists them, as a [Callback]'s are. */
 data class OptionalCallback(val name: String, val arity: Int) : TypeSpecification() {
+    /** The name and arity its `@callback` or `@macrocallback` declares. */
+    val nameArity: NameArity = MacroNameArity(Visibility.PUBLIC, name, arity).toNameArity()
+
     companion object {
         fun from(attributeValue: OtpErlangObject): OptionalCallback? =
                 if (attributeValue is OtpErlangList) {

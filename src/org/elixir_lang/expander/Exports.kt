@@ -1,7 +1,10 @@
 package org.elixir_lang.expander
 
 import org.elixir_lang.NameArity
+import org.elixir_lang.beam.MacroNameArity
 import org.elixir_lang.beam.MacroNameArity.MACRO_EXPORT_PREFIX
+import org.elixir_lang.call.Visibility
+import org.elixir_lang.psi.call.name.Function.DEFMACRO
 
 /** What each module exports, as `elixir_aliases:ensure_loaded/3` and `elixir_import` read it. */
 fun interface Exports {
@@ -122,11 +125,7 @@ sealed class ModuleExports {
 
         /** The macro [export] is the [macroExport] of, or `null` where it is a function's. */
         private fun macroOf(export: NameArity): NameArity? =
-            if (export.name.startsWith(MACRO_EXPORT_PREFIX)) {
-                NameArity(export.name.removePrefix(MACRO_EXPORT_PREFIX), export.arity - 1)
-            } else {
-                null
-            }
+            MacroNameArity(Visibility.PUBLIC, export.name, export.arity).takeIf { it.macro == DEFMACRO }?.toNameArity()
     }
 }
 

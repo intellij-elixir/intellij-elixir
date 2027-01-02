@@ -25,9 +25,9 @@ class Tree(model: TreeModel): JTree(model) {
             is Opaques -> "@opaque"
             is Opaque -> "${value.name}/${value.arity}"
             is Callbacks -> "@callback"
-            is Callback -> "${value.function}/${value.arity}"
+            is Callback -> "${value.nameArity.name}/${value.nameArity.arity}"
             is OptionalCallbacks -> "@optional_callbacks"
-            is OptionalCallback -> "${value.name}/${value.arity}"
+            is OptionalCallback -> "${value.nameArity.name}/${value.nameArity.arity}"
             is Specifications -> "@spec"
             is Specification -> "${value.module?.let { "$it." } ?: ""}${value.function}/${value.arity}"
             else -> super.convertValueToText(value, selected, expanded, leaf, row, hasFocus)
