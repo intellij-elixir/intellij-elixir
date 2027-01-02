@@ -449,6 +449,11 @@
 
 ### Bug Fixes
 
+- [#5318](https://github.com/intellij-elixir/intellij-elixir/pull/5318) [@sh41](https://github.com/sh41)
+  - **With "Run the expander" on, Go To Declaration on a `~p` path goes to the route it reaches in the router**, in `.ex`, `~H` and `.heex`. In `path/3` and `url/3`, that is the router they are given. Fixes [#5299](https://github.com/intellij-elixir/intellij-elixir/issues/5299).
+  - **`~p` completion offers the routes Phoenix would match.** After `/users/1/` it offers what follows `/users/:id/`, and after an interpolation it no longer offers what follows a written segment. It reads the router `path/3` or `url/3` is given and the module's `path_prefixes:`, and leaves out a path that `warn_on_verify: true` has Phoenix warn about or that holds a `#` or a `?`. Refs [#5299](https://github.com/intellij-elixir/intellij-elixir/issues/5299).
+  - **Where a file defines a module twice and only the first definition compiles a template, the template's names and `~p` routes are that definition's.** They were not found. Refs [#5274](https://github.com/intellij-elixir/intellij-elixir/issues/5274).
+  - **A `~p` route accepted with several carets completes the path at each of them, which keeps its own ids.** The text between two of them was deleted. Refs [#5299](https://github.com/intellij-elixir/intellij-elixir/issues/5299).
 - [#5320](https://github.com/intellij-elixir/intellij-elixir/pull/5320) [@sh41](https://github.com/sh41)
   - **Quick Documentation and rendered docs of your project's own code show `\#{name}` and `\\` in a doc as `#{name}` and `\`, as Elixir reads them.** A doc with an interpolation is shown as it is written, and so is a `~S` doc, but for the `\` before its own closing delimiter. A doc written as a sigil on one line, which had no text, is shown.
   - **A comment that begins with "deprecated" before a template's first tag no longer strikes a component's tag through.**
