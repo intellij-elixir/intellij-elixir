@@ -443,6 +443,11 @@
 
 ### Bug Fixes
 
+- [#5319](https://github.com/intellij-elixir/intellij-elixir/pull/5319) [@sh41](https://github.com/sh41)
+  - **With "Run the expander" on, Go to Implementation on a protocol, or on one of its functions, no longer runs every file with a `defimpl`, which took up to 10 seconds in a small project, and typing while it searches doesn't wait for it.** Completing a function's name, highlighting the usages of the name at the caret and renaming a function that templates call no longer decompile modules to follow a `use`, and a template you open is analysed ahead of what closed files wait for. Fixes [#5236](https://github.com/intellij-elixir/intellij-elixir/issues/5236).
+  - **`Mod.unquote(name)()` in a function or a test is no longer reported as not resolving.** Fixes [#4801](https://github.com/intellij-elixir/intellij-elixir/issues/4801).
+  - **Find Usages and Rename of a variable used in an `unquote(...)` or in a `quote`'s options look in its function, not in the whole project.**
+  - **Putting the caret or the mouse on a variable looks it up once, not once for each character of its name.**
 - [#5317](https://github.com/intellij-elixir/intellij-elixir/pull/5317) [@sh41](https://github.com/sh41)
   - **With "Run the expander" on, struct names after `%` are listed as they are found, and a module that has no struct, such as a Phoenix router or endpoint, is no longer among them.** The next list after `%` no longer runs the same modules again. Refs [#5172](https://github.com/intellij-elixir/intellij-elixir/issues/5172).
   - **After `%`, a struct's alias in the file is listed above full names that match no better, even ones accepted before.** Refs [#5172](https://github.com/intellij-elixir/intellij-elixir/issues/5172).
