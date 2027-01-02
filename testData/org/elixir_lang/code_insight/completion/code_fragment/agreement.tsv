@@ -546,8 +546,8 @@ blocks.ex@0108	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1]	1
 blocks.ex@0109	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1]	179 call:179 ~c""	109-110	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1]	agree	agree	-	agree	-
 blocks.ex@0110	{:local_or_var, ~c"e"}	{:local_or_var, ~c"e"} 109-110	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1]	64 call:64 ~c"e"	109-110	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1]	agree	agree	agree	agree	-
 blocks.ex@0111	{:local_call, ~c"e"}	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 e/1@0]	180 call:179,variable:1 ~c""	111-113	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 e/1@0]	agree	agree	-	agree	-
-blocks.ex@0112	{:local_or_var, ~c"i"}	{:operator, ~c"in"} 111-113	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 e/1@0]	154 call:154 ~c"i"	111-113	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 e/1@0]	agree	agree	agree	agree	-
-blocks.ex@0113	{:local_or_var, ~c"in"}	{:operator, ~c"in"} 111-113	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 in/2@1]	62 call:62 ~c"in"	111-113	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 e/1@0]	agree	agree	agree	differ	container
+blocks.ex@0112	{:local_or_var, ~c"i"}	{:operator, ~c"in"} 111-113	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 e/1@0]	83 call:83 ~c"i"	111-113	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 e/1@0]	agree	agree	agree	agree	-
+blocks.ex@0113	{:local_or_var, ~c"in"}	{:operator, ~c"in"} 111-113	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 in/2@1]	27 call:27 ~c"in"	111-113	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 e/1@0]	agree	agree	agree	differ	container
 blocks.ex@0114	{:operator_call, ~c"in"}	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 in/2@1]	179 call:179 ~c""	114-126	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 in/2@1]	agree	agree	-	agree	-
 blocks.ex@0115	{:alias, ~c"R"}	{:alias, ~c"RuntimeError"} 114-126	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 in/2@1]	49 module:49 ~c"R"	114-126	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 in/2@1]	agree	agree	agree	agree	-
 blocks.ex@0116	{:alias, ~c"Ru"}	{:alias, ~c"RuntimeError"} 114-126	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 in/2@1]	1 module:1 ~c"Ru"	114-126	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@1 {}/2@1 in/2@1]	agree	agree	agree	agree	-
@@ -644,8 +644,8 @@ blocks.ex@0206	{:local_call, ~c"if"}	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@
 blocks.ex@0207	{:local_or_var, ~c"x"}	{:local_or_var, ~c"x"} 206-207	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 if/1@0]	8 call:7,variable:1 ~c"x"	206-207	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 if/2@0]	agree	agree	agree	agree	-
 blocks.ex@0208	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 if/2@1]	180 call:180 ~c""	208-208	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 if/2@1]	agree	agree	-	agree	-
 blocks.ex@0209	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 if/2@1]	180 call:180 ~c""	209-211	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 if/2@1]	agree	agree	-	agree	-
-blocks.ex@0210	{:local_or_var, ~c"d"}	{:key, ~c"do"} 209-211	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 if/2@1]	174 call:174 ~c"d"	209-211	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 if/2@1]	agree	agree	agree	agree	-
-blocks.ex@0211	{:local_or_var, ~c"do"}	{:key, ~c"do"} 209-211	-	-	{:error, _}	12 call:12 ~c"do"	209-211	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 if/2@1]	agree	agree	agree	-	-
+blocks.ex@0210	{:local_or_var, ~c"d"}	{:key, ~c"do"} 209-211	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 if/2@1]	32 call:32 ~c"d"	209-211	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 if/2@1]	agree	agree	agree	agree	-
+blocks.ex@0211	{:local_or_var, ~c"do"}	{:key, ~c"do"} 209-211	-	-	{:error, _}	none	_-211	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 if/2@1]	-	empty	agree	-	-
 blocks.ex@0212	{:unquoted_atom, ~c""}	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 if/2@1]	none	_-212	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 if/2@1 []@0 {}/2@1]	-	-	-	agree	-
 blocks.ex@0213	:expr	:none	-	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 if/2@1 []@0 {}/2@1]	180 call:180 ~c""	213-213	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 if/2@1 []@0 {}/2@1]	agree	agree	-	agree	-
 blocks.ex@0214	:none	:none	literal	-	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 if/2@1 []@0 {}/2@1]	none	_-215	[defmodule/2@1 []@0 {}/2@1 def/2@1 []@0 {}/2@1 if/2@1 []@0 {}/2@1]	-	-	-	-	-
@@ -1739,7 +1739,7 @@ keywords.ex@0001	{:local_or_var, ~c"f"}	{:local_call, ~c"foo"} 0-3	-	-	[]	24 cal
 keywords.ex@0002	{:local_or_var, ~c"fo"}	{:local_call, ~c"foo"} 0-3	-	-	[]	2 call:2 ~c"fo"	0-3	[]	agree	agree	agree	agree	-
 keywords.ex@0003	{:local_or_var, ~c"foo"}	{:local_call, ~c"foo"} 0-3	-	-	[]	1 call:1 ~c"foo"	0-3	[]	agree	agree	agree	agree	-
 keywords.ex@0004	{:local_call, ~c"foo"}	:none	-	-	[foo/1@0]	179 call:179 ~c""	4-5	[foo/1@0]	agree	agree	-	agree	-
-keywords.ex@0005	{:local_or_var, ~c"a"}	{:key, ~c"a"} 4-5	-	-	[foo/1@0]	152 call:152 ~c"a"	4-5	[foo/2@0]	agree	agree	agree	agree	-
+keywords.ex@0005	{:local_or_var, ~c"a"}	{:key, ~c"a"} 4-5	-	-	[foo/1@0]	47 call:47 ~c"a"	4-5	[foo/2@0]	agree	agree	agree	agree	-
 keywords.ex@0006	{:unquoted_atom, ~c""}	:none	-	-	[foo/1@0]	none	_-6	[foo/1@0 []@0 {}/2@1]	-	-	-	agree	-
 keywords.ex@0007	:expr	:none	-	-	[foo/1@0 []@0 {}/2@1]	179 call:179 ~c""	7-8	[foo/1@0 []@0 {}/2@1]	agree	agree	-	agree	-
 keywords.ex@0008	:none	:none	-	-	[foo/1@0 []@0 {}/2@1]	none	_-8	[foo/1@0 []@0 {}/2@1]	-	-	-	-	-
@@ -2002,8 +2002,8 @@ operators.ex@0080	{:block_keyword_or_binary_operator, ~c"or"}	{:operator, ~c"or"
 operators.ex@0081	{:operator_call, ~c"or"}	:none	-	-	[=/2@1 or/2@1]	179 call:179 ~c""	81-82	[=/2@1 or/2@1]	agree	agree	-	agree	-
 operators.ex@0082	{:local_or_var, ~c"a"}	{:local_or_var, ~c"a"} 81-82	-	-	[=/2@1 or/2@1]	48 call:47,variable:1 ~c"a"	81-82	[=/2@1 or/2@1]	agree	agree	agree	agree	-
 operators.ex@0083	{:local_call, ~c"a"}	:none	-	-	[=/2@1 or/2@1 a/1@0]	183 call:179,variable:4 ~c""	83-85	[=/2@1 or/2@1 a/1@0]	agree	agree	-	agree	-
-operators.ex@0084	{:local_or_var, ~c"i"}	{:operator, ~c"in"} 83-85	-	-	[=/2@1 or/2@1 a/1@0]	154 call:154 ~c"i"	83-85	[=/2@1 or/2@1 a/1@0]	agree	agree	agree	agree	-
-operators.ex@0085	{:local_or_var, ~c"in"}	{:operator, ~c"in"} 83-85	-	-	[=/2@1 or/2@1 in/2@1]	62 call:62 ~c"in"	83-85	[=/2@1 or/2@1 a/1@0]	agree	agree	agree	differ	container
+operators.ex@0084	{:local_or_var, ~c"i"}	{:operator, ~c"in"} 83-85	-	-	[=/2@1 or/2@1 a/1@0]	83 call:83 ~c"i"	83-85	[=/2@1 or/2@1 a/1@0]	agree	agree	agree	agree	-
+operators.ex@0085	{:local_or_var, ~c"in"}	{:operator, ~c"in"} 83-85	-	-	[=/2@1 or/2@1 in/2@1]	27 call:27 ~c"in"	83-85	[=/2@1 or/2@1 a/1@0]	agree	agree	agree	differ	container
 operators.ex@0086	{:operator_call, ~c"in"}	:none	-	-	[=/2@1 or/2@1 in/2@1]	179 call:179 ~c""	86-87	[=/2@1 or/2@1 in/2@1]	agree	agree	-	agree	-
 operators.ex@0087	{:local_or_var, ~c"b"}	{:local_or_var, ~c"b"} 86-87	-	-	[=/2@1 or/2@1 in/2@1]	15 call:14,variable:1 ~c"b"	86-87	[=/2@1 or/2@1 in/2@1]	agree	agree	agree	agree	-
 operators.ex@0088	:expr	-	-	-	[]	179 call:179 ~c""	88-89	[]	agree	agree	-	agree	-
