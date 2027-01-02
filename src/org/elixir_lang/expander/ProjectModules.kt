@@ -2498,7 +2498,7 @@ private fun contents(file: VirtualFile): ByteArray? =
  * The term [node] quotes, where it is a literal, which quotes as itself; `null` where it holds code. An alias holds code
  * here: nothing expands it, so it is its `__aliases__` node, not the atom Mix's evaluation gives.
  */
-private fun literalTerm(node: ElixirAst): OtpErlangObject? = node.takeIf(::isQuotedLiteral)?.toOtp()
+internal fun literalTerm(node: ElixirAst): OtpErlangObject? = node.takeIf(::isQuotedLiteral)?.toOtp()
 
 private fun isQuotedLiteral(node: ElixirAst): Boolean =
     !node.hasMetadata() &&

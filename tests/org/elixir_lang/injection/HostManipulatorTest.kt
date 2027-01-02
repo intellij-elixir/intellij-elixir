@@ -114,9 +114,9 @@ class HostManipulatorTest : PlatformTestCase() {
                     "      <p>a</p>\n",
         ).map { (source, line) ->
             Write(source, line + line.replace('a', 'b'), source.replace(line, line + line.replace('a', 'b')))
-        } + listOf("~r", "~H", "").map { sigil ->
-            // A heredoc with no closing line ends where the file does, and nothing can be written to it
-            val unterminated = "x = $sigil\"\"\"\nab"
+        } + listOf("~r\"\"\"\nab", "~H\"\"\"\nab", "\"\"\"\nab", "~r(a\\)b").map { literal ->
+            // A literal with nothing that closes it ends where the file does, and nothing can be written to it
+            val unterminated = "x = $literal"
             Write(unterminated, "ab\n", unterminated)
         }
 

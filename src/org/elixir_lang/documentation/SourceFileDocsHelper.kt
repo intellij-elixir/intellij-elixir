@@ -13,6 +13,7 @@ import org.elixir_lang.beam.psi.Module as BeamModule
 import org.elixir_lang.code.InspectAtom
 import org.elixir_lang.code_insight.RecordedSignature
 import org.elixir_lang.declaration.ClauseOrder
+import org.elixir_lang.declaration.ComponentAttributes
 import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.declaration.Declared
 import org.elixir_lang.declaration.Feature
@@ -128,9 +129,9 @@ object SourceFileDocsHelper {
                 null
             }
         }
-        // The form the use found the function declared with: a source that knows the macro's module gives it where
-        // resolving the call can't, as for the SDK's `EEx` read from its `.beam`.
-        else -> {
+        else -> ComponentAttributes.declaredBy(call, Feature.DOCUMENTATION)?.let { ComponentDocs.of(it, enclosingModularMacroCall(call)?.let(::moduleName)) } ?: run {
+            // The form the use found the function declared with: a source that knows the macro's module gives it where
+            // resolving the call can't, as for the SDK's `EEx` read from its `.beam`.
             val form = (used?.candidate?.declaration?.declared as? Declared.Source)?.form ?: functionForm(call)
             val documented = used ?: form?.takeIf { declaredFunction(call, it) == null }?.let { placedFrom(call) }
 
@@ -645,7 +646,9 @@ object SourceFileDocsHelper {
             return recorded(found, form, arities, documentation, docFalse ?: impl, attributes.implemented)
         }
 
-        return Written(found, form, arities, documentation, docFalse, attributes.implemented, docKnown = attributes.docReadable)
+        val doc = if (attributes.hidesDoc) null else ComponentDocs.withLists(attributes.docText, call)
+
+        return Written(found, form, arities, documentation.copy(doc = doc?.let(MarkdownByLanguage::english)), docFalse, attributes.implemented, docKnown = attributes.docReadable)
     }
 
     /** The declarations of the clauses that declare the defaults of [call]'s function: with its own, they give the function's arities. */

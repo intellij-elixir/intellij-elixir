@@ -41,24 +41,27 @@ internal val SIGIL_NO_CLAUSE = Summary.Output.Raised("sigil_function_clause")
 
 /** `Kernel.sigil_S/2`: the text as written. */
 internal val SIGIL_S_UPPER = object : Summary.Rewrite() {
-    override fun output(dispatch: Dispatch, node: ElixirAst.Call, state: ExState, env: Env, run: Run): Summary.Output {
-        val sigil = sigil(node)?.takeIf { it.hasNoModifiers }
-        val text = sigil?.text ?: return SIGIL_NO_CLAUSE
-
-        return Summary.Output.Built(ElixirAst.Literal.Binary(Synthetic(node.meta).meta(), text.bytes))
-    }
+    override fun output(dispatch: Dispatch, node: ElixirAst.Call, state: ExState, env: Env, run: Run): Summary.Output =
+        stringOf(node, unescaped = false, run.level)
 }
 
 /** `Kernel.sigil_s/2`: each piece of text unescaped. */
 internal val SIGIL_S = object : Summary.Rewrite() {
-    override fun output(dispatch: Dispatch, node: ElixirAst.Call, state: ExState, env: Env, run: Run): Summary.Output {
-        val sigil = sigil(node)?.takeIf { it.hasNoModifiers } ?: return SIGIL_NO_CLAUSE
-        val pieces = unescapedPieces(sigil.pieces, EscapeMap.DEFAULT, run.level) { return it }
-        val text = pieces.singleOrNull() as? ElixirAst.Literal.Binary
-        val interpolation = sigil.interpolation
+    override fun output(dispatch: Dispatch, node: ElixirAst.Call, state: ExState, env: Env, run: Run): Summary.Output =
+        stringOf(node, unescaped = true, run.level)
+}
 
-        return Summary.Output.Built(text ?: ElixirAst.Call(interpolation.meta, interpolation.callee, pieces))
+/** What [node], the call a `~s` is, or where not [unescaped] a `~S`, expands to. */
+internal fun stringOf(node: ElixirAst.Call, unescaped: Boolean, level: ElixirLanguageLevel): Summary.Output {
+    val sigil = sigil(node)?.takeIf { it.hasNoModifiers } ?: return SIGIL_NO_CLAUSE
+
+    if (!unescaped) {
+        val text = sigil.text ?: return SIGIL_NO_CLAUSE
+
+        return Summary.Output.Built(ElixirAst.Literal.Binary(Synthetic(node.meta).meta(), text.bytes))
     }
+
+    return Summary.Output.Built(unescapedString(sigil, EscapeMap.DEFAULT, level) { return it })
 }
 
 /** `Kernel.sigil_C/2`: the text as written, as a charlist. */
@@ -99,23 +102,22 @@ internal val SIGIL_C = object : Summary.Rewrite() {
 
 /** `Kernel.sigil_w/2`: the words of the unescaped text, as strings, atoms or charlists. */
 internal val SIGIL_W = object : Summary.Rewrite() {
-    override fun output(dispatch: Dispatch, node: ElixirAst.Call, state: ExState, env: Env, run: Run): Summary.Output {
-        val sigil = sigil(node) ?: return SIGIL_NO_CLAUSE
-        val pieces = unescapedPieces(sigil.pieces, EscapeMap.DEFAULT, run.level) { return it }
-        val text = pieces.singleOrNull() as? ElixirAst.Literal.Binary
-        val interpolation = sigil.interpolation
-
-        return words(node, sigil.modifiers, text ?: ElixirAst.Call(interpolation.meta, interpolation.callee, pieces), run.level)
-    }
+    override fun output(dispatch: Dispatch, node: ElixirAst.Call, state: ExState, env: Env, run: Run): Summary.Output =
+        wordsOf(node, unescaped = true, run.level)
 }
 
 /** `Kernel.sigil_W/2`: the words of the text as written. */
 internal val SIGIL_W_UPPER = object : Summary.Rewrite() {
-    override fun output(dispatch: Dispatch, node: ElixirAst.Call, state: ExState, env: Env, run: Run): Summary.Output {
-        val text = sigil(node)?.text ?: return SIGIL_NO_CLAUSE
+    override fun output(dispatch: Dispatch, node: ElixirAst.Call, state: ExState, env: Env, run: Run): Summary.Output =
+        wordsOf(node, unescaped = false, run.level)
+}
 
-        return words(node, node.arguments!![1], text, run.level)
-    }
+/** What [node], the call a `~w` is, or where not [unescaped] a `~W`, expands to. */
+internal fun wordsOf(node: ElixirAst.Call, unescaped: Boolean, level: ElixirLanguageLevel): Summary.Output {
+    val sigil = sigil(node) ?: return SIGIL_NO_CLAUSE
+    if (!unescaped) return words(node, sigil.modifiers, sigil.text ?: return SIGIL_NO_CLAUSE, level)
+
+    return words(node, sigil.modifiers, unescapedString(sigil, EscapeMap.DEFAULT, level) { return it }, level)
 }
 
 /** `split_words/3`: [string] is the binary, or the `<<>>` call that builds it. */
@@ -191,10 +193,7 @@ internal val SIGIL_R = object : Summary.Rewrite() {
 
         if (REGEX_REFUSED_IN_MATCH_AND_GUARD.isSufficient(run.level)) assertNoMatchOrGuardScope(env)?.let { return it }
 
-        val pieces = unescapedPieces(sigil.pieces, EscapeMap.REGEX, run.level) { return it }
-        val interpolation = sigil.interpolation
-        val pattern = pieces.singleOrNull() as? ElixirAst.Literal.Binary
-            ?: ElixirAst.Call(interpolation.meta, interpolation.callee, pieces)
+        val pattern = unescapedString(sigil, EscapeMap.REGEX, run.level) { return it }
 
         return compileRegex(node, pattern, sigil.modifiers, run.level)
     }
@@ -280,14 +279,17 @@ private fun compileRegex(
     return Summary.Output.Built(s.call("%{}", keys.map { key -> s.tuple(s.atom(key), fields.getValue(key)) }))
 }
 
-/** [pieces] with each binary unescaped by [map], and anything else as it is; [failed] gets the raise of one that fails. */
-private inline fun unescapedPieces(
-    pieces: List<ElixirAst>,
+/**
+ * The string [sigil] makes, each piece of its text unescaped by [map]: the binary, or the `<<>>` call that builds it.
+ * [failed] gets the raise of a piece that fails.
+ */
+private inline fun unescapedString(
+    sigil: Sigil,
     map: EscapeMap,
     level: ElixirLanguageLevel,
     failed: (Summary.Output) -> Nothing,
-): List<ElixirAst> =
-    pieces.map { piece ->
+): ElixirAst {
+    val pieces = sigil.pieces.map { piece ->
         ProgressManager.checkCanceled()
 
         if (piece is ElixirAst.Literal.Binary) {
@@ -296,6 +298,10 @@ private inline fun unescapedPieces(
             piece
         }
     }
+
+    return pieces.singleOrNull() as? ElixirAst.Literal.Binary
+        ?: ElixirAst.Call(sigil.interpolation.meta, sigil.interpolation.callee, pieces)
+}
 
 private inline fun unescapedBytes(
     piece: ElixirAst.Literal.Binary,

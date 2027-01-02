@@ -1,10 +1,8 @@
 package org.elixir_lang.heex.completion
 
 import com.intellij.codeInsight.lookup.LookupManager
-import com.intellij.psi.impl.source.tree.injected.InjectedLanguageEditorUtil
 import com.intellij.testFramework.IndexingTestUtil
 import org.elixir_lang.beam.BeamLibraryFixture
-import org.elixir_lang.code_insight.completion.chooseItem
 import org.elixir_lang.heex.HeexShopTestCase
 
 /**
@@ -136,8 +134,7 @@ class HeexComponentCompletionTest : HeexShopTestCase() {
                     opened(Row("", shape), host)
                     val written = shape.removeSuffix("<caret>")
                     val inserted = all.split(" ").map { name ->
-                        myFixture.chooseItem(null, name)
-                        line().also { replaceTyped(it, written) }
+                        inserted(name).also { replaceTyped(it, written) }
                     }
 
                     assertEquals("expander on: $on, $host", all.split(" ").map { "$written$it<caret>" }, inserted)
@@ -149,24 +146,10 @@ class HeexComponentCompletionTest : HeexShopTestCase() {
     /** The rest of a tag stays as it is when its name is completed. */
     fun testANameBeforeAttributes() {
         for (on in listOf(false, true)) {
-            val inserted = answers(on, Row("tag", "<.butt<caret> variant=\"x\" />")) {
-                myFixture.chooseItem(null, "button")
-                line()
-            } ?: return
+            val inserted = answers(on, Row("tag", "<.butt<caret> variant=\"x\" />")) { inserted("button") } ?: return
 
             assertEquals("expander on: $on", "tag: <.button<caret> variant=\"x\" />", inserted)
         }
-    }
-
-    private fun names(): String = shown().sorted().joinToString(" ").ifEmpty { "none" }
-
-    /** The line the caret is on, with it. */
-    private fun line(): String {
-        val editor = InjectedLanguageEditorUtil.getTopLevelEditor(myFixture.editor)
-        val offset = editor.caretModel.offset
-
-        return editor.document.text.let { it.substring(0, offset) + "<caret>" + it.substring(offset) }
-            .lines().first { "<caret>" in it }.trim()
     }
 
     /** Puts [written] back in the place of the name [line] ends with. */

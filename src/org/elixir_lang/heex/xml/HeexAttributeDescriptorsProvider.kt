@@ -15,7 +15,8 @@ import org.elixir_lang.heex.isInHeex
  * [AnyXmlAttributeDescriptor] adds no value validation and is the type
  * `HtmlUnknownBooleanAttributeInspectionBase` already exempts, so a valueless `:if` is not flagged
  * either. `phx-*` is matched by prefix because `phx-value-*` is open-ended; which tags may carry
- * which attribute is `attr`/`slot` validation, out of scope.
+ * which attribute is `attr`/`slot` validation, out of scope, so completion, which offers a tag only
+ * what it takes, asks [specialAttributes].
  */
 class HeexAttributeDescriptorsProvider : XmlAttributeDescriptorsProvider {
     override fun getAttributeDescriptor(attributeName: String?, context: XmlTag?): XmlAttributeDescriptor? =
@@ -25,19 +26,21 @@ class HeexAttributeDescriptorsProvider : XmlAttributeDescriptorsProvider {
             null
         }
 
-    // Completion feed; phx-* is absent because a prefix cannot be enumerated.
-    override fun getAttributeDescriptors(context: XmlTag?): Array<XmlAttributeDescriptor> =
-        if (context?.isInHeex() == true) specialAttributeDescriptors() else XmlAttributeDescriptor.EMPTY
+    override fun getAttributeDescriptors(context: XmlTag?): Array<XmlAttributeDescriptor> = XmlAttributeDescriptor.EMPTY
+}
 
-    companion object {
-        private val SPECIAL_ATTRIBUTE_NAMES = listOf(":let", ":if", ":for", ":key", ":type")
-        private const val BINDING_PREFIX = "phx-"
-        private val SPECIAL_ATTRIBUTE_DESCRIPTORS: Array<XmlAttributeDescriptor> =
-            SPECIAL_ATTRIBUTE_NAMES.map { AnyXmlAttributeDescriptor(it) }.toTypedArray()
+private val OF_COMPONENT = listOf(":let", ":if", ":for", ":key")
+private val OF_SLOT = listOf(":let", ":if", ":for")
+private val OF_HTML_TAG = listOf(":if", ":for", ":key", ":type")
+private val SPECIAL_ATTRIBUTE_NAMES = (OF_COMPONENT + OF_SLOT + OF_HTML_TAG).toSet()
+private const val BINDING_PREFIX = "phx-"
 
-        private fun isHeexAttributeName(attributeName: String): Boolean =
-            attributeName in SPECIAL_ATTRIBUTE_NAMES || attributeName.startsWith(BINDING_PREFIX)
+private fun isHeexAttributeName(attributeName: String): Boolean =
+    attributeName in SPECIAL_ATTRIBUTE_NAMES || attributeName.startsWith(BINDING_PREFIX)
 
-        fun specialAttributeDescriptors(): Array<XmlAttributeDescriptor> = SPECIAL_ATTRIBUTE_DESCRIPTORS.copyOf()
-    }
+/** The special attributes a tag of this [name] takes, an HTML one's being `null`. */
+internal fun specialAttributes(name: ComponentTagName?): List<String> = when (name) {
+    is ComponentTagName.Component -> OF_COMPONENT
+    is ComponentTagName.Slot -> OF_SLOT
+    null -> OF_HTML_TAG
 }

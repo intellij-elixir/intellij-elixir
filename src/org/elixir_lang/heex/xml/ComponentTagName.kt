@@ -8,11 +8,11 @@ import com.intellij.openapi.util.TextRange
  * starting with `.` is a local component; a name starting with an uppercase letter whose last
  * `.`-separated segment starts lowercase is a remote component (the segments before the last dot
  * are the module alias chain, exactly as written in the source); a name starting with `:` is a
- * slot (see [HeexSlotDescriptor]). Any other name - including a bare uppercase name with no dot,
- * which Phoenix itself fails to compile - is not ours and this returns `null`.
+ * slot (see [HeexSlotDescriptor]). Any other name - including a bare uppercase name with no dot
+ * and `:inner_block`, which Phoenix itself fails to compile - is not ours and this returns `null`.
  */
 sealed class ComponentTagName {
-    /** Whether the name is written out, not only the start of one. */
+    /** Whether the name is one Phoenix takes: written out, not only the start of one, and not reserved. */
     protected abstract val isWhole: Boolean
 
     /** The name of a component, its function's after [alias], the alias chain as written, where it has one. */
@@ -50,10 +50,13 @@ sealed class ComponentTagName {
     }
 
     data class Slot(val slotName: String) : ComponentTagName() {
-        override val isWhole: Boolean get() = slotName.isNotEmpty()
+        override val isWhole: Boolean get() = slotName.isNotEmpty() && slotName != INNER_BLOCK
     }
 
     companion object {
+        /** The slot a component's own content fills. */
+        private const val INNER_BLOCK = "inner_block"
+
         @JvmStatic
         fun parse(tagName: String): ComponentTagName? = typed(tagName)?.takeIf { it.isWhole }
 

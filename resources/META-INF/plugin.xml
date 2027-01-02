@@ -180,12 +180,19 @@
                 implementationClass="org.elixir_lang.heex.completion.HeexCompletionContributor"
                 order="first, before xml"/>
         <lookup.charFilter implementation="org.elixir_lang.heex.completion.HeexTagNameCharFilter" order="first"/>
+        <typedHandler implementation="org.elixir_lang.heex.completion.HeexSlotTypedHandler"/>
 
-        <!-- Each part of a component tag's name -> its module's, alias's or function's Symbol, so Rename works from the tag. -->
+        <!-- Each part of a component tag's name -> its module's, alias's or function's Symbol, so Rename works from the tag, and
+             the name of a slot's tag or of an attribute -> what its `slot` or `attr` declares. -->
         <psi.symbolReferenceProvider hostElementClass="com.intellij.psi.xml.XmlTag"
                                      hostLanguage="HTML"
                                      implementationClass="org.elixir_lang.heex.xml.HeexComponentSymbolReferenceProvider"
                                      targetClass="org.elixir_lang.model.psi.ElixirSymbol"/>
+        <psi.symbolReferenceProvider hostElementClass="com.intellij.psi.xml.XmlAttribute"
+                                     hostLanguage="HTML"
+                                     implementationClass="org.elixir_lang.heex.xml.HeexComponentSymbolReferenceProvider"
+                                     targetClass="org.elixir_lang.model.psi.component.ComponentPartSymbol"/>
+        <psi.declarationProvider implementation="org.elixir_lang.model.psi.component.ComponentPartDeclarationProvider"/>
 
         <!-- Before the platform's, whose target for a tag is the element HeexComponentDescriptor declares. -->
         <platform.backend.documentation.targetProvider order="first"
@@ -325,6 +332,7 @@
         <annotator implementationClass="org.elixir_lang.annotator.Atom" language="Elixir"/>
         <annotator implementationClass="org.elixir_lang.annotator.Callable" language="Elixir"/>
         <annotator implementationClass="org.elixir_lang.annotator.EscapeSequence" language="Elixir"/>
+        <annotator implementationClass="org.elixir_lang.annotator.HeexTag" language="HTML"/>
         <annotator implementationClass="org.elixir_lang.annotator.Keyword" language="Elixir"/>
         <annotator implementationClass="org.elixir_lang.annotator.Map" language="Elixir"/>
         <annotator implementationClass="org.elixir_lang.annotator.ModuleAttribute" language="Elixir"/>

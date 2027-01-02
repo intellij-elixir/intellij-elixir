@@ -68,7 +68,9 @@ class DistinctKeyScheme(disposable: Disposable) {
             ElixirSyntaxHighlighter.IGNORED_VARIABLE,
             ElixirSyntaxHighlighter.TYPE,
             ElixirSyntaxHighlighter.GUARD_DECLARATION,
-            ElixirSyntaxHighlighter.GUARD_CALL
+            ElixirSyntaxHighlighter.GUARD_CALL,
+            ElixirSyntaxHighlighter.HEEX_COMPONENT,
+            ElixirSyntaxHighlighter.HEEX_SLOT
         )
 
         private fun foreground(index: Int) = Color(1, 2, 10 + index)

@@ -41,10 +41,11 @@ import kotlin.math.abs
 object InspectTerm {
     /**
      * [term] as [level]'s `inspect/1` writes it, `null` where it declines. Once the text is longer than [stopAfter] code
-     * points it stops, returning what it has written; a decline past that point is not reached.
+     * points it stops, returning what it has written; a decline past that point is not reached. [charlistsAsLists] is its
+     * `charlists: :as_lists`.
      */
-    fun inspect(term: OtpErlangObject, level: ElixirLanguageLevel, stopAfter: Int): String? {
-        val writer = Writer(level, stopAfter)
+    fun inspect(term: OtpErlangObject, level: ElixirLanguageLevel, stopAfter: Int, charlistsAsLists: Boolean = false): String? {
+        val writer = Writer(level, stopAfter, charlistsAsLists)
 
         return try {
             writer.term(term)
@@ -88,7 +89,7 @@ object InspectTerm {
     /** A well-formed `Range`'s keys, which from [ILL_FORMED_STRUCT_INSPECTED_AS_MAP] are all `Inspect.Range` takes. */
     private val RANGE_KEYS = setOf("__struct__", "first", "last", "step").map(::OtpErlangAtom).toSet()
 
-    private class Writer(private val level: ElixirLanguageLevel, private val stopAfter: Int) {
+    private class Writer(private val level: ElixirLanguageLevel, private val stopAfter: Int, private val charlistsAsLists: Boolean) {
         val text = StringBuilder()
         private var codePointsWritten = 0
         private var termsWritten = 0
@@ -199,7 +200,7 @@ object InspectTerm {
             if (elements.isEmpty() && tail == null) return write("[]")
 
             if (tail == null) {
-                charlist(elements)?.let { (string, more) ->
+                if (!charlistsAsLists) charlist(elements)?.let { (string, more) ->
                     val sigil = CHARLIST_INSPECTED_AS_SIGIL.isSufficient(level)
                     val delimiter = if (sigil) '"' else '\''
                     val escaped = InspectAtom.escape(string, delimiter, level)

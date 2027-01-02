@@ -276,6 +276,8 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
             }
 
             is FetchedDocs.ModuleDocumentation -> Unit
+            is FetchedDocs.ComponentPartDocumentation ->
+                documentationHtml.append(StringUtil.escapeXmlEntities(fetchedDocs.head)).append("\n")
             is FetchedDocs.TypeDocumentation -> {
                 documentationHtml.append(StringUtil.escapeXmlEntities(fetchedDocs.head)).append("\n")
             }
@@ -319,6 +321,14 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
                     appendFunctionContent(documentationHtml, element, entry.documentation, linkables, entry.documentation.module.takeIf { entry.otherCopy != 0 })
                 }
             }
+
+            is FetchedDocs.ComponentPartDocumentation ->
+                if (fetchedDocs.doc.isNotEmpty()) {
+                    documentationHtml
+                        .append(DocumentationMarkup.CONTENT_START)
+                        .append(html(element, fetchedDocs.doc, linkables = linkables))
+                        .append(DocumentationMarkup.CONTENT_END)
+                }
 
             is FetchedDocs.TypeDocumentation -> {
                 fetchedDocs.typedoc.let { typedoc ->

@@ -32,6 +32,8 @@ import com.intellij.util.Query
 import com.intellij.util.UniqueResultsQuery
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.ElixirLanguage
+import org.elixir_lang.declaration.ComponentAttribute
+import org.elixir_lang.declaration.ComponentSlot
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Form
 import org.elixir_lang.declaration.Resolved
@@ -49,6 +51,7 @@ import org.elixir_lang.model.psi.alias.AliasSymbol
 import org.elixir_lang.model.psi.atom.contentTextRange
 import org.elixir_lang.model.psi.callback.Callback
 import org.elixir_lang.model.psi.callback.CallbackImplementation
+import org.elixir_lang.model.psi.component.ComponentPartSymbol
 import org.elixir_lang.model.psi.function.FunctionArityKeywordPairReference
 import org.elixir_lang.model.psi.function.FunctionSymbol
 import org.elixir_lang.model.psi.function.UseSymbols
@@ -337,8 +340,38 @@ internal object ElixirUsageQueries {
             is AliasSymbol -> {
                 queries += asNameQuery(project, target, searchScope, AliasUsageMapper(target.createPointer()))
             }
+
+            is ComponentPartSymbol -> {
+                queries += componentPartQuery(project, target, searchScope)
+            }
         }
         return queries
+    }
+
+    /** Each name of a slot's tag, and of an attribute on a component's or a slot's, that [part]'s `slot` or `attr` declares. */
+    private fun componentPartQuery(project: Project, part: ComponentPartSymbol, searchScope: SearchScope): Query<out PsiUsage> {
+        val pointer = part.createPointer()
+
+        return wordQuery(project, part.name, searchScope, { leaf, offsetInLeaf ->
+            val name = markupAt(leaf, offsetInLeaf)
+            val named = name?.let { HeexComponentResolver.partNamedBy(it, Feature.FIND_USAGES_AND_RENAME) }
+
+            if (named != null && ComponentPartSymbol.of(named) == pointer.dereference()) {
+                listOf(
+                    ElixirPsiUsage.create(
+                        name,
+                        ComponentPartSymbol.rangeInUse(named, name),
+                        declaration = false,
+                        usageType = when (named) {
+                            is ComponentAttribute -> COMPONENT_ATTRIBUTE
+                            is ComponentSlot -> SLOT
+                        }
+                    )
+                )
+            } else {
+                emptyList()
+            }
+        }, injections = true)
     }
 
     private fun implementationQuery(
@@ -1139,25 +1172,27 @@ internal object ElixirUsageQueries {
         val offsetInName: Int,
     )
 
-    /**
-     * The component tag whose name [offsetInLeaf] of [leaf] is in, else `null`.
-     *
-     * Only the HEEx root's occurrence is accepted: it is the one root every host delivers (an
-     * injected `~H` fragment yields nothing from its nested template data root), and accepting
-     * other roots' occurrences would report the same tag once per root. The tag itself is found
-     * by absolute offset in the HTML root.
-     */
+    /** The component tag whose name [offsetInLeaf] of [leaf] is in, else `null`. */
     @RequiresReadLock
     private fun componentTag(leaf: PsiElement, offsetInLeaf: Int): ComponentTag? {
-        if (!leaf.language.isKindOf(HeexLanguage.INSTANCE)) return null
-
-        val absoluteOffset = leaf.textRange.startOffset + offsetInLeaf
-        val name = leaf.containingFile?.viewProvider?.findElementAt(absoluteOffset, HTMLLanguage.INSTANCE) as? XmlToken ?: return null
+        val name = markupAt(leaf, offsetInLeaf) ?: return null
         val tag = HeexComponentResolver.tagNamedBy(name) ?: return null
 
         return (ComponentTagName.parse(tag.name) as? ComponentTagName.Component)
-            ?.let { ComponentTag(tag, it, name, absoluteOffset - name.textRange.startOffset) }
+            ?.let { ComponentTag(tag, it, name, leaf.textRange.startOffset + offsetInLeaf - name.textRange.startOffset) }
     }
+
+    /**
+     * The token of the HTML root at [offsetInLeaf] of [leaf], where [leaf] is the HEEx root's, else `null`.
+     *
+     * Only the HEEx root's occurrence is accepted: it is the one root every host delivers (an
+     * injected `~H` fragment yields nothing from its nested template data root), and accepting
+     * other roots' occurrences would report the same tag once per root.
+     */
+    @RequiresReadLock
+    private fun markupAt(leaf: PsiElement, offsetInLeaf: Int): XmlToken? =
+        leaf.takeIf { it.language.isKindOf(HeexLanguage.INSTANCE) }
+            ?.containingFile?.viewProvider?.findElementAt(leaf.textRange.startOffset + offsetInLeaf, HTMLLanguage.INSTANCE) as? XmlToken
 
     /**
      * The name of the component tag at [offsetInLeaf] of [leaf] (`<.button>`, `<MyAppWeb.CoreComponents.button>`), when
@@ -1692,6 +1727,10 @@ internal object ElixirUsageQueries {
 private val IMPLEMENTATION = UsageType { "Implementation" }
 
 private val CALL = UsageType { "Function call" }
+
+private val SLOT = UsageType { "Slot" }
+
+private val COMPONENT_ATTRIBUTE = UsageType { "Component attribute" }
 
 private val MODULE_REFERENCE = UsageType { "Module reference" }
 

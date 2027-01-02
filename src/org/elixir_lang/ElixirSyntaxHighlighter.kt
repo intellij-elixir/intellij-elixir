@@ -150,6 +150,16 @@ class ElixirSyntaxHighlighter : SyntaxHighlighterBase() {
                 DefaultLanguageHighlighterColors.FUNCTION_DECLARATION
         )
         @JvmField
+        val HEEX_COMPONENT = TextAttributesKey.createTextAttributesKey(
+                "ELIXIR_HEEX_COMPONENT",
+                DefaultLanguageHighlighterColors.FUNCTION_DECLARATION
+        )
+        @JvmField
+        val HEEX_SLOT = TextAttributesKey.createTextAttributesKey(
+                "ELIXIR_HEEX_SLOT",
+                DefaultLanguageHighlighterColors.INSTANCE_FIELD
+        )
+        @JvmField
         val IDENTIFIER = TextAttributesKey.createTextAttributesKey(
                 "ELIXIR_IDENTIFIER",
                 DefaultLanguageHighlighterColors.IDENTIFIER

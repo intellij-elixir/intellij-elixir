@@ -212,6 +212,9 @@ sealed class FetchedDocs(open val module: String?) {
         val fields: List<StructField> = emptyList()
     ) : FetchedDocs(module)
 
+    /** An `attr` or a `slot`: its [head], and its [doc], empty where there is nothing to say. */
+    data class ComponentPartDocumentation(override val module: String?, val head: String, val doc: String) : FetchedDocs(module)
+
     data class TypeDocumentation(override val module: String?, val head: String, val typedoc: String) :
         FetchedDocs(module)
 }
@@ -266,9 +269,8 @@ internal class DeclarationAttributes private constructor(
     val writesDoc: Boolean get() = doc != null
 
     /** The text of the `@doc` that stands, `null` where none is written or it can't be read. */
-    val docText: String?
-        @RequiresReadLock
-        get() = doc?.moduleAttributeValue()?.documentationMarkdownText()
+    @get:RequiresReadLock
+    val docText: String? by lazy(LazyThreadSafetyMode.NONE) { doc?.moduleAttributeValue()?.documentationMarkdownText() }
 
     /** Whether the `@doc` written, if any, can be read: one whose value is another attribute can't, which is not no doc. */
     val docReadable: Boolean

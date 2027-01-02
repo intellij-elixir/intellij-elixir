@@ -95,24 +95,10 @@ class HeexAttributeDescriptorsProviderTest : HeexHostTestCase() {
         assertNull(provider.getAttributeDescriptor("phx-click", tag))
     }
 
-    fun testAttributeDescriptorsOfferTheSpecials() {
-        assertAttributeDescriptorsOfferTheSpecials(plainTag("<div></div>"))
-    }
-
-    fun testAttributeDescriptorsOfferTheSpecialsInsideHSigil() {
-        assertAttributeDescriptorsOfferTheSpecials(plainTagInSigil("<div></div>"))
-    }
-
-    private fun assertAttributeDescriptorsOfferTheSpecials(tag: XmlTag) {
-        val names = provider.getAttributeDescriptors(tag).map { it.name }
-        assertEquals(listOf(":let", ":if", ":for", ":key", ":type"), names)
-    }
-
-    fun testAttributeDescriptorsEmptyOutsideHeex() {
-        myFixture.configureByText("plain.html", "<div></div>")
-        val tag = PsiTreeUtil.findChildOfType(myFixture.file, XmlTag::class.java)!!
-
-        assertTrue(provider.getAttributeDescriptors(tag).isEmpty())
+    /** Which of them a tag takes depends on its kind, so completion, which knows it, offers them. */
+    fun testNoAttributeIsOffered() {
+        assertEmpty(provider.getAttributeDescriptors(plainTag("<div></div>")))
+        assertEmpty(provider.getAttributeDescriptors(plainTagInSigil("<div></div>")))
     }
 
     private fun plainTag(text: String): XmlTag {

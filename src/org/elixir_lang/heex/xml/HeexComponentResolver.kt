@@ -2,16 +2,22 @@ package org.elixir_lang.heex.xml
 
 import com.intellij.model.Symbol
 import com.intellij.psi.PsiElement
+import com.intellij.psi.xml.XmlAttribute
 import com.intellij.psi.xml.XmlTag
 import com.intellij.psi.xml.XmlTokenType
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.ElixirLanguage
+import org.elixir_lang.declaration.ComponentAttribute
+import org.elixir_lang.declaration.ComponentAttributes
+import org.elixir_lang.declaration.ComponentPart
+import org.elixir_lang.declaration.ComponentSlot
 import org.elixir_lang.declaration.Declared
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Found
 import org.elixir_lang.declaration.Resolved
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.expander.HeldAnswer
+import org.elixir_lang.heex.TemplateBindings
 import org.elixir_lang.heex.isInHeex
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver.languageLevelFor
 import org.elixir_lang.lowering.identifierAtomName
@@ -32,6 +38,38 @@ object HeexComponentResolver {
     fun resolveDeclaration(tag: XmlTag, feature: Feature): PsiElement? =
         resolve(tag, feature)?.let { found -> if (found.head.placed) found.element else source(found)?.let(::declarationTarget) }
 
+    /** What is declared for [tag], a component's or a slot's; `null` where that isn't found, or [tag] is an HTML one. */
+    @RequiresReadLock
+    fun declared(tag: XmlTag, feature: Feature): ComponentAttributes? =
+        when (ComponentTagName.parse(tag.name)) {
+            is ComponentTagName.Component -> component(tag, feature)
+            is ComponentTagName.Slot -> slot(tag, feature)?.declared
+            null -> null
+        }
+
+    /** The attribute [name] is on [tag], a component's or a slot's, where one is declared. */
+    @RequiresReadLock
+    fun attribute(tag: XmlTag, name: String, feature: Feature): ComponentAttribute? =
+        declared(tag, feature)?.attribute(name)?.takenBy(feature)
+
+    /** The slot [tag] fills, where one is declared. */
+    @RequiresReadLock
+    fun slot(tag: XmlTag, feature: Feature): ComponentSlot? =
+        (ComponentTagName.parse(tag.name) as? ComponentTagName.Slot)
+            ?.let { name -> componentAround(tag, feature)?.slot(name.slotName)?.takenBy(feature) }
+
+    /** The slots declared by the component [tag] is directly in; none where it is in anything else, as HEEx takes no slot there. */
+    @RequiresReadLock
+    fun slotsAt(tag: XmlTag, feature: Feature): List<ComponentSlot> =
+        componentAround(tag, feature)?.slots.orEmpty()
+
+    private fun componentAround(tag: XmlTag, feature: Feature): ComponentAttributes? =
+        TemplateBindings.tagAround(tag)?.let { component(it, feature) }
+
+    /** What the component [tag] names declares; `null` where that isn't found, or [tag] is no component's. */
+    private fun component(tag: XmlTag, feature: Feature): ComponentAttributes? =
+        resolve(tag, feature)?.let(::source)?.let(ComponentAttributes::of)
+
     /** The Symbols [tag] names. */
     @RequiresReadLock
     @Suppress("UnstableApiUsage")
@@ -41,6 +79,15 @@ object HeexComponentResolver {
     @RequiresReadLock
     fun tagNamedBy(leaf: PsiElement): XmlTag? =
         (leaf.parent as? XmlTag)?.takeIf { leaf.node.elementType == XmlTokenType.XML_NAME && it.isInHeex() }
+
+    /** The slot or the attribute whose name [leaf] writes in a template's tag, where one is declared. */
+    @RequiresReadLock
+    fun partNamedBy(leaf: PsiElement, feature: Feature): ComponentPart? =
+        when (val named = leaf.parent.takeIf { leaf.node.elementType == XmlTokenType.XML_NAME && leaf.isInHeex() }) {
+            is XmlTag -> slot(named, feature)
+            is XmlAttribute -> named.parent?.let { attribute(it, named.name, feature) }
+            else -> null
+        }
 
     /** The call the component's tag [leaf] writes the name of stands for. */
     @RequiresReadLock

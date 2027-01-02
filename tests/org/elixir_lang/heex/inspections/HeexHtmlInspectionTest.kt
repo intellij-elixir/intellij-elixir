@@ -1,5 +1,6 @@
 package org.elixir_lang.heex.inspections
 
+import com.intellij.codeInsight.daemon.impl.analysis.XmlDeprecatedElementInspection
 import com.intellij.codeInspection.htmlInspections.HtmlUnknownAttributeInspection
 import com.intellij.codeInspection.htmlInspections.HtmlUnknownBooleanAttributeInspection
 import com.intellij.codeInspection.htmlInspections.HtmlUnknownTagInspection
@@ -75,6 +76,17 @@ class HeexHtmlInspectionTest : PlatformTestCase() {
      */
     fun testUnresolvedComponentNotFlaggedAsUnresolvedReference() {
         assertNoProblemMentioning(listOf("nonexistent"), "<.nonexistent>Click</.nonexistent>")
+    }
+
+    /** The platform reads such a comment before a template's first tag. The `<center>` HTML deprecates is a control. */
+    fun testACommentDeprecatesNoComponent() {
+        myFixture.enableInspections(XmlDeprecatedElementInspection())
+        val deprecated = listOf("", "\n").map { between ->
+            myFixture.configureByText("x.html.heex", "<!-- deprecated: use card -->$between<.missing /><center>x</center>")
+            myFixture.doHighlighting().filter { it.description?.contains("deprecated") == true }.map { it.text }
+        }
+
+        assertEquals(listOf(listOf("center"), listOf("center")), deprecated)
     }
 
     private fun assertHasProblemMentioning(name: String, text: String) {
