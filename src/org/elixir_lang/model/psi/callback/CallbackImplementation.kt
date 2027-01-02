@@ -80,6 +80,7 @@ internal object CallbackImplementation {
         return BehaviourCallbacks.of(sourceFor(Feature.BEHAVIOURS).behaviours(within), signatures.mapTo(HashSet(), Signature::name))
             .flatMap(BehaviourCallbacks.Entry::callbacks)
             .filter { callback -> signatures.any { it.matches(callback) } }
+            .map(Callback::implemented)
     }
 
     /**

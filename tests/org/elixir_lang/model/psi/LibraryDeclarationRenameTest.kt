@@ -114,7 +114,7 @@ class LibraryDeclarationRenameTest : ExpanderSettingTestCase() {
 
         addSourcesLibrary(declaration.parent)
 
-        assertRenameRefused(declaration, IMPLEMENTER, CALLBACK_SOURCE)
+        assertRenameRefused(declaration, IMPLEMENTER, CALLBACK_SOURCE, IMPLEMENTATION_REFUSAL)
     }
 
     /**
@@ -172,7 +172,7 @@ class LibraryDeclarationRenameTest : ExpanderSettingTestCase() {
 
         addSourcesLibrary(declaration.parent)
 
-        assertRenameRefused(declaration, IMPLEMENTER_ATOM, CALLBACK_SOURCE)
+        assertRenameRefused(declaration, IMPLEMENTER_ATOM, CALLBACK_SOURCE, IMPLEMENTATION_REFUSAL)
     }
 
     fun testScratchFileRenames() {
@@ -231,7 +231,8 @@ class LibraryDeclarationRenameTest : ExpanderSettingTestCase() {
     private fun assertRenameRefused(
         declaration: VirtualFile,
         caller: String = CALLER,
-        librarySource: String = LIBRARY_SOURCE
+        librarySource: String = LIBRARY_SOURCE,
+        refusal: String = REFUSAL,
     ) {
         configureCaller(caller)
         val targets = myFixture.renameTargetsAtCaret()
@@ -244,7 +245,7 @@ class LibraryDeclarationRenameTest : ExpanderSettingTestCase() {
             assertTrue(
                 "Renaming $target, declared in a library or SDK, should be refused, but " +
                     (failure?.let { "failed with $it" } ?: "renamed it"),
-                generateSequence(failure) { it.cause }.any { it.message.orEmpty().contains(REFUSAL) }
+                generateSequence(failure) { it.cause }.any { it.message.orEmpty().contains(refusal) }
             )
         }
 
@@ -265,6 +266,8 @@ class LibraryDeclarationRenameTest : ExpanderSettingTestCase() {
     private companion object {
         const val LIBRARY_NAME = "library_declaration_rename_test_lib"
         const val REFUSAL = "declared outside the project, in a library or SDK"
+        const val IMPLEMENTATION_REFUSAL =
+            "fun cannot be renamed: a function renamed with it implements Lib.fun/0, which is declared in a library"
         const val LIBRARY_SOURCE = "defmodule Lib do\n  def fun, do: :ok\nend\n"
         const val CALLBACK_SOURCE = "defmodule Lib do\n  @callback fun() :: :ok\nend\n"
         const val IMPLEMENTER =

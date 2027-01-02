@@ -16,6 +16,7 @@ import org.elixir_lang.documentation.quickDocumentationAtCaret
 import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.ExpanderSourceRows.rows
 import org.elixir_lang.expander.LegSdkFixtureTestCase
+import org.elixir_lang.expander.attachSdkSources
 import org.elixir_lang.intellij_elixir.Quoter
 import org.elixir_lang.model.psi.ElixirRenameTarget
 import org.elixir_lang.model.psi.config.caret
@@ -66,6 +67,39 @@ class CompiledCallbackTargetTest : LegSdkFixtureTestCase() {
 
             assertEquals("expander $setting", PERFORM_USAGES, usages())
             assertEquals("expander $setting", listOf("perform cannot be renamed: it is declared in compiled code"), refusals())
+        }
+    }
+
+    fun testRenameOfAnImplementationNamesItsCallback() {
+        server("@behaviour GenServer")
+
+        assertHandleCallRefused("handle_call/3 cannot be renamed: it implements GenServer.handle_call/3, which is declared in a library")
+    }
+
+    fun testRenameOfAnImplementationNamesItsCallbackWhereItsSourceIsAttached() {
+        attachSdkSources(module)
+        server("@behaviour GenServer")
+
+        assertHandleCallRefused("handle_call/3 cannot be renamed: it implements GenServer.handle_call/3, which is declared in a library")
+    }
+
+    fun testRenameOfAnImplementationOfAnErlangBehaviourNamesItsCallback() {
+        server("@behaviour :gen_server")
+
+        assertHandleCallRefused("handle_call/3 cannot be renamed: it implements :gen_server.handle_call/3, which is declared in a library")
+    }
+
+    fun testRenameFromTheSourcesCallbackSaysWhereItIsDeclared() {
+        BeamOnly.addTo(myFixture, sources = true)
+        caller(IMPLEMENTS_PERFORM)
+
+        eachExpanderSetting(myFixture.testRootDisposable) { setting ->
+            myFixture.caret(CALLER, "def <caret>perform(x)")
+            val target = myFixture.gotoDeclarationTargetsAtCaret()!!.single()
+            val source = read { target.destination!!.containingFile.virtualFile }
+            myFixture.caret(source, "@callback <caret>perform(")
+
+            assertEquals("expander $setting", listOf("perform cannot be renamed: it is declared outside the project, in a library or SDK"), refusals())
         }
     }
 
@@ -134,6 +168,15 @@ class CompiledCallbackTargetTest : LegSdkFixtureTestCase() {
     /** The text of each line Find Usages at the caret lists. */
     private fun usages(): List<String> =
         myFixture.usageViewUsagesAtCaret(project).map { (file, range) -> read { lineAt(file, range.startOffset).text } }.sorted()
+
+    private fun assertHandleCallRefused(message: String) =
+        eachExpanderSetting(myFixture.testRootDisposable) { setting ->
+            for (marked in listOf("def <caret>handle_call(", "defoverridable <caret>handle_call: 3")) {
+                myFixture.caret(CALLER, marked)
+
+                assertEquals("expander $setting, $marked", listOf(message), refusals())
+            }
+        }
 
     /** Why each rename target at the caret, as the rename's pointer restores it, can't be renamed. */
     private fun refusals(): List<String?> =

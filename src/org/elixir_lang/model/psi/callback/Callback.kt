@@ -14,6 +14,8 @@ import com.intellij.psi.ResolveState
 import com.intellij.psi.createSmartPointer
 import com.intellij.psi.search.SearchScope
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.Module
+import org.elixir_lang.code.InspectAtom
 import org.elixir_lang.model.psi.ElixirRenameTarget
 import org.elixir_lang.model.psi.RenameClosure
 import org.elixir_lang.model.psi.function.FunctionSymbol
@@ -30,6 +32,7 @@ import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
 import org.elixir_lang.psi.impl.call.OwnIdentity
 import org.elixir_lang.model.psi.type.TypeSymbol
 import org.elixir_lang.model.psi.anchoredPlace
+import org.elixir_lang.model.psi.declarationRefusal
 import org.elixir_lang.model.psi.placePointer
 
 /**
@@ -50,7 +53,9 @@ class Callback private constructor(
     val moduleName: String,
     val name: String,
     val arity: Int,
-    val macro: Boolean
+    val macro: Boolean,
+    /** Whether a definition that implements it gave it, which a rename that it refuses then names. */
+    private val implemented: Boolean = false
 ) : ElixirRenameTarget, NavigationTarget, SearchTarget {
 
     override val range: TextRange by lazy(LazyThreadSafetyMode.PUBLICATION) {
@@ -65,16 +70,31 @@ class Callback private constructor(
         val name = this.name
         val arity = this.arity
         val macro = this.macro
+        val implemented = this.implemented
         if (written == null) {
             val compiled = file.createSmartPointer()
 
-            return Pointer { compiled.element?.let { Callback(it, null, moduleName, name, arity, macro) } }
+            return Pointer { compiled.element?.let { Callback(it, null, moduleName, name, arity, macro, implemented) } }
         }
 
         return placePointer(file, written, anchored = { attributePlace(written) }) { restoredFile, restoredRange ->
-            restored(restoredFile, restoredRange, moduleName, name, arity, macro)
+            restored(restoredFile, restoredRange, moduleName, name, arity, macro, implemented)
         }
     }
+
+    /** This callback, as a definition that implements it gives it. */
+    internal fun implemented(): Callback = Callback(file, written, moduleName, name, arity, macro, implemented = true)
+
+    /** What a definition that implements it does, where this can't be renamed with it; `null` where it can. */
+    @RequiresReadLock
+    internal fun implementationRefusal(): String? =
+        if (implemented && declarationRefusal(this) != null) {
+            "implements ${InspectAtom.functionName(Module.inspect(moduleName), name, arity)}, which is declared in a library"
+        } else {
+            null
+        }
+
+    override fun useRefusal(): String? = implementationRefusal()?.let { "it $it" }
 
     private fun attributePlace(written: TextRange): Pointer<Pair<PsiFile, TextRange>>? {
         // Anchor to the enclosing `@callback`/`@macrocallback` module attribute (a stable ancestor)
@@ -183,7 +203,16 @@ class Callback private constructor(
 
         /** The Symbol a pointer restores at [range] in [file], its [moduleName] as [OwnIdentity.restored] gives it. */
         @RequiresReadLock
-        private fun restored(file: PsiFile, range: TextRange, moduleName: String, name: String, arity: Int, macro: Boolean): Callback? =
-            OwnIdentity.restored(moduleName) { TypeSymbol.moduleNameAt(file, range) }?.let { Callback(file, range, it, name, arity, macro) }
+        private fun restored(
+            file: PsiFile,
+            range: TextRange,
+            moduleName: String,
+            name: String,
+            arity: Int,
+            macro: Boolean,
+            implemented: Boolean
+        ): Callback? =
+            OwnIdentity.restored(moduleName) { TypeSymbol.moduleNameAt(file, range) }
+                ?.let { Callback(file, range, it, name, arity, macro, implemented) }
     }
 }
