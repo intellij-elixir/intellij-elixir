@@ -2,23 +2,18 @@ package org.elixir_lang.code_insight.completion.contributor
 
 import com.ericsson.otp.erlang.OtpErlangTuple
 import com.intellij.codeInsight.lookup.Lookup
+import com.intellij.codeInsight.lookup.LookupElement
+import com.intellij.codeInsight.lookup.LookupElementPresentation
 import com.intellij.codeInsight.lookup.LookupManager
-import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.editor.Document
 import com.intellij.openapi.fileEditor.FileDocumentManager
-import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
-import com.intellij.testFramework.PsiTestUtil
-import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl
-import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl.SelectionAndCaretMarkupApplyPolicy.UPDATE_DOCUMENT_AND_LEAVE_IT_DIRTY
-import org.elixir_lang.declaration.disableExpander
 import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.ExpanderWarmUp
@@ -28,14 +23,12 @@ import org.elixir_lang.expander.PhoenixRouterFixture
 import org.elixir_lang.expander.ProjectModules
 import org.elixir_lang.expander.psiLetGo
 import org.elixir_lang.expander.utf8
-import org.elixir_lang.mix.sync.MixSyncTestHelpers
 import org.elixir_lang.model.psi.config.caret
 import java.io.File
 
 /**
- * Route paths offered inside `~p`, from the router the caret's module names in `@router`, in the generated Phoenix
- * project [PhoenixRouterFixture.demo]; on a leg other than its lock's these tests assert nothing. `DemoWeb.RouteShapesRouter`,
- * in its `routers/`, writes one route of each shape.
+ * Route paths offered inside `~p`, in the generated Phoenix project [PhoenixRouterFixture.demo]; on a leg other than its
+ * lock's these tests assert nothing. `DemoWeb.RouteShapesRouter`, in its `routers/`, writes one route of each shape.
  */
 class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
     /** Every route of the generated router is offered at a `~p` of only `/`, each path once, as Elixir compiled them. */
@@ -303,6 +296,30 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         assertEquals("$NAME: $SHAPES_ROUTES", row(row))
     }
 
+    /** A template the first of a module's two definitions compiles, each with its own `@router`, offers the first one's routes. */
+    fun testATemplateOfAModuleDefinedTwice() {
+        demo() ?: return
+        val row = template("owner")
+        warm(ROWS[1])
+        val second = "defmodule Owner do\n  use Phoenix.VerifiedRoutes, endpoint: DemoWeb.Endpoint, router: DemoWeb.Router\nend\n"
+        held(demoFile("lib/owner.ex", ownerText("Owner", ROUTE_SHAPES_ROUTER, "owner/*") + "\n" + second))
+
+        assertEquals("$NAME: $SHAPES_ROUTES", row(row))
+    }
+
+    fun testATemplateTheFirstOfAModulesDefinitionsReadsOffersItsRoutes() {
+        demo() ?: return
+        val row = template("owner")
+        warm(ROWS[1])
+        val reads = listOf(ROUTE_SHAPES_ROUTER to "  @digest File.read!(Path.expand(\"owner/page.html.heex\", __DIR__))\n", "DemoWeb.Router" to "")
+        val definitions = reads.joinToString("\n") { (router, read) ->
+            "defmodule Owner do\n  use Phoenix.VerifiedRoutes, endpoint: DemoWeb.Endpoint, router: $router\n${read}end\n"
+        }
+        held(demoFile("lib/owner.ex", definitions))
+
+        assertEquals("$NAME: $SHAPES_ROUTES", row(row))
+    }
+
     /** The template was compiled, and its other names are read in that module's run. */
     fun testATemplateWhoseOwnersBodyRaisesBelowItOffersItsRoutes() {
         demo() ?: return
@@ -456,6 +473,243 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         assertEquals("root: none", row(ROWS.first()))
     }
 
+    /**
+     * In `path/3` and `url/3`, the routes are those of the router the call is given, and none where that isn't known; in
+     * `path/2`, those of the module's `@router`.
+     */
+    fun testPathAndUrlOfferTheirOwnRoutersRoutes() {
+        val compiled = demo() ?: return
+        demoFile(GIVEN, GIVEN_ROUTER_CALLER)
+        demoFile(RAISING, RAISING_CALLER)
+        demoTemplate("lib/owner/page.html.heex", "<.link href={path(@conn, $ROUTE_SHAPES_ROUTER, ~p\"/users/h\")}>x</.link>\n")
+        held(owner("Owner", "DemoWeb.Router", "owner"))
+        val rows = listOf(
+            Row("path/3", "path3(conn), do: path(conn, $ROUTE_SHAPES_ROUTER, ~p\"/users/<caret>\")", path = GIVEN),
+            Row("path/2", "path(conn, ~p\"/users/<caret>\")", path = GIVEN),
+            Row("url/3, an alias", "url(conn, Shapes, ~p\"/users/<caret>\")", path = GIVEN),
+            Row("path/3, piped into", "conn |> path(Shapes, ~p\"/users/<caret>\")", path = GIVEN),
+            Row("path/3, qualified", "VerifiedRoutes.path(conn, Shapes, ~p\"/users/<caret>\")", path = GIVEN),
+            Row("another path/3", "Other.path(conn, Shapes, ~p\"/users/<caret>\")", path = GIVEN),
+            Row("path/2 in a module that raises", "path(conn, ~p\"/users/<caret>\")", path = RAISING),
+            Row("path/3, a variable", "path(conn, router, ~p\"/users/<caret>\")", path = RAISING),
+            Row("path/3, below where the module's run ended", "path(conn, $ROUTE_SHAPES_ROUTER, ~p\"/users/<caret>\")", path = RAISING),
+            Row("path/3 in ~H", "href={path(@conn, Shapes, ~p\"/users/<caret>h\")}", path = GIVEN),
+            Row("path/3 in .heex", "~p\"/users/<caret>h\"", path = "lib/owner/page.html.heex"),
+        )
+        rows.take(2).forEach { withWarmUpsInTheBackground { row(it) } }
+
+        val own = "offers ${userRoutes(compiled)}"
+        assertEquals(
+            """
+            path/3: $SHAPES_ROUTES
+            path/2: $own
+            url/3, an alias: $SHAPES_ROUTES
+            path/3, piped into: $SHAPES_ROUTES
+            path/3, qualified: $SHAPES_ROUTES
+            another path/3: $own
+            path/2 in a module that raises: $own
+            path/3, a variable: none
+            path/3, below where the module's run ended: $SHAPES_ROUTES
+            path/3 in ~H: $SHAPES_ROUTES
+            path/3 in .heex: $SHAPES_ROUTES
+            """.trimIndent(),
+            rows.joinToString("\n", transform = ::row),
+        )
+    }
+
+    /** A written segment stands for a dynamic part, as Phoenix matches it, and an offer after it keeps it. */
+    fun testATypedSegmentStandsForADynamicOne() = assertOffered(
+        """
+        under a typed segment: offers /events/1/edit /events/1/guests/:guest_id
+        in a segment under it: inserted   def path1, do: ~p"/events/1/edit<caret>"
+        in a typed segment: none
+        under one a written segment takes too: offers /events/new/done /events/new/edit /events/new/guests/:guest_id
+        """,
+        "under a typed segment" to "/events/1/<caret>",
+        "in a segment under it" to "/events/1/ed<caret>",
+        "in a typed segment" to "/events/1<caret>",
+        "under one a written segment takes too" to "/events/new/<caret>",
+    )
+
+    /** Phoenix warns about an interpolation where a route writes a segment, so nothing under that segment is offered. */
+    fun testAnInterpolationStandsForNoWrittenSegment() = assertOffered(
+        "after an interpolation: offers /edit /guests/:guest_id",
+        "after an interpolation" to "/events/#{id}/<caret>",
+    )
+
+    /** Each of `path_prefixes:` stands for the first segment of a route that isn't typed. */
+    fun testPathPrefixesStandForTheFirstSegments() = assertOffered(
+        """
+        root: offers / /rooms /rooms/:id
+        under a segment: inserted   def path1, do: ~p"/rooms/#{<caret>}"
+        """,
+        "root" to "/<caret>",
+        "under a segment" to "/rooms/<caret>",
+        options = ", path_prefixes: [{Atom, :to_string, [:en]}]",
+        router = LOCALE_ROUTER,
+    )
+
+    /** What was typed before the caret's segment stays as it is written, its escapes included. */
+    fun testATypedSegmentIsKeptAsWritten() = assertOffered(
+        """
+        a typed colon: accepted /events/a:b/edit   def path0, do: ~p"/events/a:b/edit<caret>"
+        escaped slashes: accepted /events/a:b/edit   def path1, do: ~p/\/events\/a:b\/edit<caret>/
+        right after an interpolation: accepted /edit   def path2(id), do: ~p"/events/#{id}/edit<caret>"
+        a new slash to escape: accepted /edit   def path3(id), do: ~p/\/events\/#{id}\/edit<caret>/
+        nothing typed between slashes: accepted /events/new/done   def path4, do: ~p/\/events\/new\/done<caret>/
+        """,
+        "a typed colon" to "/events/a:b/<caret>",
+        "escaped slashes" to "~p/\\/events\\/a:b\\/<caret>/",
+        "right after an interpolation" to "/events/#{id}<caret>",
+        "a new slash to escape" to "~p/\\/events\\/#{id}<caret>/",
+        "nothing typed between slashes" to "~p/<caret>/",
+        accept = listOf("/events/a:b/edit", "/events/a:b/edit", "/edit", "/edit", "/events/new/done"),
+    )
+
+    fun testATypedSegmentHoldingAnEscapeIsReplacedWhole() = assertOffered(
+        """an escaped end: inserted   def path0, do: ~p{/a/{c\}d<caret>}""",
+        "an escaped end" to "~p{/a/{c\\}<caret>}",
+        router = """
+            defmodule DemoWeb.EventsRouter do
+              use Phoenix.Router, helpers: false
+
+              get "/a/{c}d", DemoWeb.PageController, :c
+            end
+        """,
+    )
+
+    /** Each caret's path keeps the segments before the caret's, as it writes them. */
+    fun testAnOfferIsWrittenAtEachCaret() = assertAcceptedAtEachCaret(
+        listOf("~p\"/events/1/ed\"", "~p\"/events/20/ed\"", "~p/\\/events\\/3\\/ed/", "~p\"/events/#{id}/ed\""),
+        listOf("~p/\\/events\\/4\\/ed/", "~p/\\/events\\/50\\/ed/", "~p\"/events/6/ed\""),
+    ) { it.replace("ed", "edit") }
+
+    /** What is typed next goes in each path's own interpolation. */
+    fun testAnOfferIsEscapedForEachCaretsSigil() = assertAcceptedAtEachCaret(
+        listOf("~p\"/events/1/gu\"", "~p/\\/events\\/2\\/gu/", "~p/\\/events\\/#{id}\\/gu/"),
+        listOf("~p/\\/events\\/3\\/gu/", "~p\"/events/4/gu\"", "~p|/events/5/gu|"),
+        typed = "id",
+    ) { it.replace("gu", if (it.startsWith("~p/")) "guests\\/#{id}" else "guests/#{id}") }
+
+    /**
+     * With a caret at the end of each path of a group, the first group's first being `~p"/events/1/..."`, the one offer is
+     * accepted, then [typed] is typed: each path then reads as [accepted] gives it.
+     */
+    private fun assertAcceptedAtEachCaret(vararg groups: List<String>, typed: String = "", accepted: (String) -> String) {
+        phoenixDemo() ?: return
+        enableExpander(myFixture.testRootDisposable)
+        var expected =
+            "defmodule Caret do\n  use Phoenix.VerifiedRoutes, endpoint: DemoWeb.Endpoint, router: DemoWeb.EventsRouter\n\n" +
+                "  def paths(id), do: [${groups.asList().flatten().joinToString()}]\nend\n"
+        caller(expected)
+        demoFile("lib/events_router.ex", EVENTS_ROUTER)
+        warm(Row("the first", "[${groups.first().first().dropLast(1)}<caret>\""))
+
+        myFixture.openFileInEditor(file(CALLER))
+        val editor = myFixture.editor
+        for (group in groups) {
+            val carets = group.map { editor.document.text.indexOf(it) + it.length - 1 }
+            editor.caretModel.moveToOffset(carets.first())
+            carets.drop(1).forEach { editor.caretModel.addCaret(editor.offsetToVisualPosition(it), false) }
+            assertEquals(group.size, editor.caretModel.caretCount)
+            assertNull("the one offer is inserted", myFixture.completeBasic())
+            if (typed.isNotEmpty()) myFixture.type(typed)
+            editor.caretModel.removeSecondaryCarets()
+
+            expected = group.fold(expected) { text, sigil -> text.replace(sigil, accepted(sigil)) }
+            assertEquals(expected.trimEnd(), editor.document.text.trimEnd())
+        }
+    }
+
+    fun testARouteThatWarnsIsLeftOut() =
+        assertOffered("under a segment: inserted   def path0, do: ~p\"/old/half<caret>\"", "under a segment" to "/old/<caret>")
+
+    fun testAnEarlierRouteDecidesWhetherAPathWarns() = assertOffered(
+        """
+        an earlier route warns: none
+        a later route warns: offers /new/:id /new/now
+        """,
+        "an earlier route warns" to "/old/<caret>",
+        "a later route warns" to "/new/<caret>",
+        router = """
+            defmodule DemoWeb.EventsRouter do
+              use Phoenix.Router, helpers: false
+
+              get "/old/:id", DemoWeb.PageController, :warned, warn_on_verify: true
+              get "/old/now", DemoWeb.PageController, :checked
+              get "/new/:id", DemoWeb.PageController, :checked
+              get "/new/now", DemoWeb.PageController, :warned, warn_on_verify: true
+            end
+        """,
+    )
+
+    /** Phoenix checks a `~p`'s path up to its first `#` or `?`, and `#{` opens an interpolation there. */
+    fun testAPathHoldingAHashOrAQuestionMarkIsLeftOut() = assertOffered(
+        "root: offers /a /a/b /a/{c}",
+        "root" to "/<caret>",
+        router = """
+            defmodule DemoWeb.EventsRouter do
+              use Phoenix.Router, helpers: false
+
+              get "/a/b", DemoWeb.PageController, :b
+              get "/a/{c}", DemoWeb.PageController, :c
+              get "/a", DemoWeb.PageController, :a
+              get "/a#f", DemoWeb.PageController, :f
+              get "/g?h", DemoWeb.PageController, :h
+              get "/a\#{d", DemoWeb.PageController, :d
+              get "/a\#{d}/e", DemoWeb.PageController, :e
+            end
+        """,
+    )
+
+    /** A template two modules with one router embed is offered its routes, though their `path_prefixes:` differ. */
+    fun testATemplateOfTwoModulesWithDifferentPrefixes() {
+        demo() ?: return
+        val row = template("shared")
+        warm(ROWS[1])
+        held(owner("OwnerA", ROUTE_SHAPES_ROUTER, "shared"))
+        held(owner("OwnerB", "$ROUTE_SHAPES_ROUTER, path_prefixes: [{Atom, :to_string, [:en]}]", "shared"))
+
+        assertEquals("$NAME: $SHAPES_ROUTES", row(row))
+    }
+
+    /** Whose `path/3` a template calls isn't known where two modules compile it, so neither is the router it gives. */
+    fun testPathWithARouterInATemplateOfTwoModules() {
+        demo() ?: return
+        val calls = listOf("{path", "VerifiedRoutes.path")
+        demoTemplate(
+            "lib/shared/page.html.heex",
+            "<.link href={path(@conn, DemoWeb.Router, ~p\"/users/h\")}>x</.link>\n" +
+                "<.link href={VerifiedRoutes.path(@conn, DemoWeb.Router, ~p\"/users/h\")}>x</.link>\n",
+        )
+        warm(ROWS[1])
+        for (name in listOf("OwnerA", "OwnerB")) {
+            val owner = ownerText(name, ROUTE_SHAPES_ROUTER, "shared/*").replace("  embed", "  alias Phoenix.VerifiedRoutes\n  embed")
+            held(demoFile("lib/${name.lowercase()}.ex", owner))
+        }
+
+        assertEquals(
+            calls.joinToString("\n") { "$it: none" },
+            calls.joinToString("\n") { row(Row(it, "$it(@conn, DemoWeb.Router, ~p\"/users/<caret>h\"", path = "lib/shared/page.html.heex")) },
+        )
+    }
+
+    /** What each of [places], a name and a path with the caret marked, offers in a module of `DemoWeb.EventsRouter`'s, or leaves once [accept]'s is accepted. */
+    private fun assertOffered(expected: String, vararg places: Pair<String, String>, options: String = "", router: String = EVENTS_ROUTER, accept: List<String> = emptyList()) {
+        val sigils = places.map { (_, path) -> if (path.startsWith("~p")) path else "~p\"$path\"" }
+        val paths = sigils.withIndex().joinToString("") { (index, sigil) ->
+            "  def path$index${if ("#{id}" in sigil) "(id)" else ""}, do: ${sigil.replace("<caret>", "")}\n"
+        }
+        phoenixDemo() ?: return
+        enableExpander(myFixture.testRootDisposable)
+        caller("defmodule Caret do\n  use Phoenix.VerifiedRoutes, endpoint: DemoWeb.Endpoint, router: DemoWeb.EventsRouter$options\n\n${paths}end\n")
+        demoFile("lib/events_router.ex", router)
+        val rows = places.withIndex().map { (index, place) -> Row(place.first, "do: ${sigils[index]}", accept.getOrNull(index)) }
+        warm(rows.first())
+
+        assertEquals(expected.trimIndent(), rows.joinToString("\n", transform = ::row))
+    }
+
     /** What [row] offers before what it asks is held, once the warm-up this completion starts has finished, and the re-read it queued. */
     private fun warm(row: Row): String {
         val warmUp = ExpanderWarmUp.getInstance(project)
@@ -483,33 +737,9 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
     private fun userRoutes(compiled: PhoenixRouterFixture.Compiled): String =
         routePaths(compiled).filter { it.startsWith("/users/") }.joinToString(" ")
 
-    /**
-     * The demo's files as the module's, with `routers/` a source root too and named in its `mix.exs`'s `elixirc_paths`
-     * until the test ends, as the oracle compiles it, so its routers are found from source, [text] as the [CALLER], and
-     * the expander on or off as [expander] says; `null` on a leg other than its lock's.
-     */
-    private fun demo(text: String = SHAPES_CALLER, expander: Boolean = true): PhoenixRouterFixture.Compiled? {
-        val compiled = phoenixDemo() ?: return null
-        val routers = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(File(compiled.project, "routers"))!!
-        PsiTestUtil.addSourceRoot(module, routers)
-        compileRouters(compiled.project)
-        if (expander) enableExpander(myFixture.testRootDisposable) else disableExpander(myFixture.testRootDisposable)
-        caller(text)
-
-        return compiled
-    }
-
-    /** [root]'s `mix.exs` naming `routers` beside `lib` until the test ends, written back as it was after. */
-    private fun compileRouters(root: File) {
-        val mixExs = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(File(root, "mix.exs"))!!
-        val written = VfsUtil.loadText(mixExs)
-        val lib = "defp elixirc_paths(_), do: [\"lib\"]"
-        check(lib in written) { "${mixExs.path} no longer names `lib` alone" }
-        WriteAction.runAndWait<Throwable> { VfsUtil.saveText(mixExs, written.replace(lib, "defp elixirc_paths(_), do: [\"lib\", \"routers\"]")) }
-        Disposer.register(myFixture.testRootDisposable) { WriteAction.runAndWait<Throwable> { VfsUtil.saveText(mixExs, written) } }
-        // The edit starts a sync of the project's dependencies, whose write would cancel a resolve under way.
-        MixSyncTestHelpers.awaitMixDepsSyncs(project)
-    }
+    /** [demoWithRouters], [text] as the [CALLER]. */
+    private fun demo(text: String = SHAPES_CALLER, expander: Boolean = true): PhoenixRouterFixture.Compiled? =
+        demoWithRouters(expander)?.also { caller(text) }
 
     /**
      * A place in the [CALLER], marked by [Row.marked]: what completion offers there, sorted, or the line it leaves once it
@@ -522,7 +752,7 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
 
         try {
             val items = myFixture.completeBasic()
-            val accepted = items?.firstOrNull { it.lookupString == row.accept }
+            val accepted = items?.firstOrNull { shown(it) == row.accept }
 
             return "${row.name}: " + when {
                 items == null -> "inserted ${caretLine()}"
@@ -532,13 +762,16 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
                     "accepted ${row.accept} ${caretLine()}"
                 }
                 items.isEmpty() -> "none"
-                else -> "offers ${items.map { it.lookupString }.sorted().joinToString(" ")}"
+                else -> "offers ${items.mapNotNull(::shown).sorted().joinToString(" ")}"
             }
         } finally {
             LookupManager.hideActiveLookup(project)
             replace(document, original)
         }
     }
+
+    /** The text the list shows for [item]. */
+    private fun shown(item: LookupElement): String? = LookupElementPresentation.renderElement(item).itemText
 
     /** [SHAPES_CALLER] with [lines] after the link in `in_h`'s `~H`. */
     private fun inH(vararg lines: String): String =
@@ -596,12 +829,6 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         return Row(NAME, marked, path = path)
     }
 
-    /** A template at the demo's [path] holding [text], opened at a caret as it is on disk, where its owner's run read it. */
-    private fun demoTemplate(path: String, text: String) {
-        (myFixture as CodeInsightTestFixtureImpl).setSelectionAndCaretMarkupApplyPolicy(UPDATE_DOCUMENT_AND_LEAVE_IT_DIRTY)
-        demoFile(path, text)
-    }
-
     /** `lib/owner.ex`'s text replaced by [text], committed and saved, as an edit in another editor leaves it. */
     private fun editOwner(text: String) {
         replace(FileDocumentManager.getInstance().getDocument(file("lib/owner.ex"))!!, text)
@@ -651,6 +878,8 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
         const val LINK = "<.link href={~p\"/users/\"}>x</.link>"
         const val IN_LINK = "{~p\"/users/<caret>\"}"
         const val LOOSE = "lib/loose.ex"
+        const val GIVEN = "lib/given.ex"
+        const val RAISING = "lib/raising.ex"
         const val LIVE = "lib/demo_web/live/user_live"
         const val NAME = "in .heex"
         const val ROUTE_SHAPES_ROUTER = "DemoWeb.RouteShapesRouter"
@@ -702,6 +931,66 @@ class VerifiedRouteCompletionTest : LegSdkFixtureTestCase() {
                 $IN_H_LINK
                 ""${'"'}
               end
+            end
+        """
+
+        const val GIVEN_ROUTER_CALLER = """
+            defmodule Other do
+              def path(_conn, _router, path), do: path
+            end
+
+            defmodule Given do
+              use Phoenix.VerifiedRoutes, endpoint: DemoWeb.Endpoint, router: DemoWeb.Router
+              import Phoenix.Component
+              alias DemoWeb.RouteShapesRouter, as: Shapes
+
+              def path3(conn), do: path(conn, DemoWeb.RouteShapesRouter, ~p"/users/")
+              def path2(conn), do: path(conn, ~p"/users/")
+              def url3(conn), do: url(conn, Shapes, ~p"/users/")
+              def piped(conn), do: conn |> path(Shapes, ~p"/users/")
+              def qualified(conn), do: Phoenix.VerifiedRoutes.path(conn, Shapes, ~p"/users/")
+              def another(conn), do: Other.path(conn, Shapes, ~p"/users/")
+
+              def in_h(assigns) do
+                ~H""${'"'}
+                <.link href={path(@conn, Shapes, ~p"/users/h")}>x</.link>
+                ""${'"'}
+              end
+            end
+        """
+
+        const val RAISING_CALLER = """
+            defmodule Raising do
+              use Phoenix.VerifiedRoutes, endpoint: DemoWeb.Endpoint, router: DemoWeb.Router
+
+              def above(conn), do: path(conn, ~p"/users/")
+              def variable(conn, router), do: path(conn, router, ~p"/users/")
+              raise "no"
+              def below(conn), do: path(conn, DemoWeb.RouteShapesRouter, ~p"/users/")
+            end
+        """
+
+        const val EVENTS_ROUTER = """
+            defmodule DemoWeb.EventsRouter do
+              use Phoenix.Router, helpers: false
+
+              get "/events/new/done", DemoWeb.PageController, :done
+              get "/events/:id/edit", DemoWeb.PageController, :edit
+              get "/events/:id/guests/:guest_id", DemoWeb.PageController, :guest
+              get "/old/warned", DemoWeb.PageController, :warned, warn_on_verify: true
+              get "/old/half", DemoWeb.PageController, :checked
+              post "/old/half", DemoWeb.PageController, :warned, warn_on_verify: true
+            end
+        """
+
+        /** Each route under a locale, which `path_prefixes:` writes. */
+        const val LOCALE_ROUTER = """
+            defmodule DemoWeb.EventsRouter do
+              use Phoenix.Router, helpers: false
+
+              get "/:locale", DemoWeb.PageController, :home
+              get "/:locale/rooms", DemoWeb.PageController, :rooms
+              get "/:locale/rooms/:id", DemoWeb.PageController, :room
             end
         """
 

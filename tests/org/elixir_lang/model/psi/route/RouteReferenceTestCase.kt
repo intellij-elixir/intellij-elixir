@@ -4,6 +4,7 @@ import com.intellij.model.psi.PsiSymbolReference
 import com.intellij.model.psi.PsiSymbolReferenceService
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.documentation.quickDocumentationsAtCaret
@@ -36,11 +37,11 @@ abstract class RouteReferenceTestCase : LegSdkFixtureTestCase() {
         assertEquals(rows, rows.lines().joinToString("\n") { row -> row.substringBeforeLast(": ").let { "$it: ${answer(it)}" } })
     }
 
-    /** Where Go to Declaration at [marked] in [file] lands. */
-    protected fun destinations(file: VirtualFile, marked: String): String {
+    /** Where Go to Declaration at [marked] in [file] lands, each target as [render] writes it. */
+    protected fun destinations(file: VirtualFile, marked: String, render: (PsiElement) -> String = ::locationOf): String {
         myFixture.caret(file, marked)
 
-        return destinationsAtCaret(::locationOf).replace("\n", ", ")
+        return destinationsAtCaret(render).replace("\n", ", ")
     }
 
     /** The `Docs of` sentence of each target Quick Documentation offers at the caret, or all it shows without one. */

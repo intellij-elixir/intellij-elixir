@@ -32,8 +32,8 @@ Elixir.Body: compiled, exports functions: a/0, b/0, g/0, h/0, i/0, in_if/0, j/0,
   Write(name=in_same, value=Integer(value=1), held=1) at 46 `Macros.put(:in_same, 1)`, from 46 `Macros.put(:in_same, 1)`
   Write(name=from_same, value=Integer(value=5), held=5) at 46 `Macros.put(:from_same, w)`, from 46 `Macros.put(:from_same, w)`
   Write(name=in_argument, value=Integer(value=1), held=1) at 47 `Macros.put(:in_argument, 1)`, from 47 `Macros.put(:in_argument, 1)`
-  Write(name=turn, value=Atom(name=one), held=one) at 50 `Module.put_attribute(__MODULE__, :turn, v)`, from 49 `for v <- [:one, :two] do`
-  Write(name=turn, value=Atom(name=two), held=two) at 50 `Module.put_attribute(__MODULE__, :turn, v)`, from 49 `for v <- [:one, :two] do`
+  Write(name=turn, value=Atom(name=one), held=one) at 50 `Module.put_attribute(__MODULE__, :turn, v)`, from 50 `Module.put_attribute(__MODULE__, :turn, v)`
+  Write(name=turn, value=Atom(name=two), held=two) at 50 `Module.put_attribute(__MODULE__, :turn, v)`, from 50 `Module.put_attribute(__MODULE__, :turn, v)`
   Write(name=taken, value=Integer(value=7), held=7) at 59 `@taken Macros.matches(7)`, from 59 `@taken Macros.matches(7)`
   Write(name=taken_in, value=List(elements=[Integer(value=8), Integer(value=9)], tail=null), held=[8,9]) at 60 `@taken_in [Macros.matches(8), Macros.same(Macros.matches(9))]`, from 60 `@taken_in [Macros.matches(8), Macros.same(Macros.matches(9))]`
   Write(name=in_taken, value=Integer(value=1), held=null) at 61 `Macros.put(:in_taken, 1)`, from null
@@ -95,16 +95,16 @@ Elixir.Created: compiled, exports functions: made/0; macros:
 
 Elixir.Body.Looped: compiled, exports functions: one/0; macros: 
   DEF one/0 line 54 clauses 1
-  Write(name=where, value=Atom(name=one), held=one) at 53 `@where Macros.turn()`, from 49 `for v <- [:one, :two] do`
-  Write(name=named, value=Pair(first=Atom(name=named), second=Atom(name=one)), held={named,one}) at 55 `@named Macros.named(@where)`, from 49 `for v <- [:one, :two] do`
+  Write(name=where, value=Atom(name=one), held=one) at 53 `@where Macros.turn()`, from 53 `@where Macros.turn()`
+  Write(name=named, value=Pair(first=Atom(name=named), second=Atom(name=one)), held={named,one}) at 55 `@named Macros.named(@where)`, from 55 `@named Macros.named(@where)`
   read where at 55 `@where`: held:one
   final named {:named, :one}
   final where :one
 
 Elixir.Body.Looped: compiled, exports functions: two/0; macros: 
   DEF two/0 line 54 clauses 1
-  Write(name=where, value=Atom(name=two), held=two) at 53 `@where Macros.turn()`, from 49 `for v <- [:one, :two] do`
-  Write(name=named, value=Pair(first=Atom(name=named), second=Atom(name=two)), held={named,two}) at 55 `@named Macros.named(@where)`, from 49 `for v <- [:one, :two] do`
+  Write(name=where, value=Atom(name=two), held=two) at 53 `@where Macros.turn()`, from 53 `@where Macros.turn()`
+  Write(name=named, value=Pair(first=Atom(name=named), second=Atom(name=two)), held={named,two}) at 55 `@named Macros.named(@where)`, from 55 `@named Macros.named(@where)`
   read where at 55 `@where`: held:two
   final named {:named, :two}
   final where :two
@@ -201,7 +201,7 @@ Elixir.Taken: compiled, exports functions: counted/0, values/0; macros:
   Write(name=from_match, value=Pair(first=Atom(name=ok), second=Integer(value=2)), held={ok,2}) at 116 `@from_match {a = Module.put_attribute(__MODULE__, :match, 1), Macros.same(2)}`, from 116 `@from_match {a = Module.put_attribute(__MODULE__, :match, 1), Macros.same(2)}`
   Write(name=right, value=Integer(value=1), held=1) at 117 `b = Module.put_attribute(__MODULE__, :right, Macros.same(1))`, from 117 `b = Module.put_attribute(__MODULE__, :right, Macros.same(1))`
   Write(name=from_right, value=Atom(name=ok), held=ok) at 117 `@from_right b = Module.put_attribute(__MODULE__, :right, Macros.same(1))`, from 117 `@from_right b = Module.put_attribute(__MODULE__, :right, Macros.same(1))`
-  Write(name=put, value=Integer(value=1), held=1) at 118 `Module.put_attribute(__MODULE__, :put, 1)`, from 118 `Module.put_attribute(__MODULE__, :from_put, {c = Module.put_attribute(__MODULE__, :put, 1), Macros.same(2)})`
+  Write(name=put, value=Integer(value=1), held=1) at 118 `Module.put_attribute(__MODULE__, :put, 1)`, from 118 `Module.put_attribute(__MODULE__, :put, 1)`
   Write(name=from_put, value=Pair(first=Atom(name=ok), second=Integer(value=2)), held={ok,2}) at 118 `Module.put_attribute(__MODULE__, :from_put, {c = Module.put_attribute(__MODULE__, :put, 1), Macros.same(2)})`, from 118 `Module.put_attribute(__MODULE__, :from_put, {c = Module.put_attribute(__MODULE__, :put, 1), Macros.same(2)})`
   Write(name=writer, value=Integer(value=1), held=1) at 119 `Writer.add(__MODULE__, :writer); Macros.same(42)`, from 119 `Writer.add(__MODULE__, :writer); Macros.same(42)`
   Write(name=from_writer, value=Integer(value=42), held=42) at 119 `@from_writer (Writer.add(__MODULE__, :writer); Macros.same(42))`, from 119 `@from_writer (Writer.add(__MODULE__, :writer); Macros.same(42))`
@@ -271,12 +271,12 @@ Elixir.Late: compiled, exports functions: ; macros:
 
 Elixir.Late.Declining: compiled, exports functions: late/0; macros: 
   DEF late/0 line 141 clauses 1
-  Write(name=named, value=Pair(first=Atom(name=named), second=Integer(value=1)), held={named,1}) at 142 `@named Macros.named(1)`, from 139 `for v <- [:one, :two] do`
+  Write(name=named, value=Pair(first=Atom(name=named), second=Integer(value=1)), held={named,1}) at 142 `@named Macros.named(1)`, from 142 `@named Macros.named(1)`
   final named {:named, 1}
 
 Elixir.Late.Declining: compiled, exports functions: late/0; macros: 
   DEF late/0 line 141 clauses 1
-  Write(name=named, value=Pair(first=Atom(name=named), second=Integer(value=1)), held={named,1}) at 142 `@named Macros.named(1)`, from 139 `for v <- [:one, :two] do`
+  Write(name=named, value=Pair(first=Atom(name=named), second=Integer(value=1)), held={named,1}) at 142 `@named Macros.named(1)`, from 142 `@named Macros.named(1)`
   final named {:named, 1}
 
 Elixir.Kept: stopped defmodule/2, exports functions: ; macros: 

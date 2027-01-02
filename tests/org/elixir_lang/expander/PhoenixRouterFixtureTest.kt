@@ -150,8 +150,6 @@ class PhoenixRouterFixtureTest : HeavyTestCase() {
         }
 
     private companion object {
-        val COMPONENT_FIXTURE: File = File("testData/org/elixir_lang/expander/phoenix_component").absoluteFile
-
         const val HELPERS_ROUTER = "RouterFixture.HelpersRouter"
 
         /** Routes in a router with helpers on that the expander compiles: under 33, the map `define/2` reads. */
@@ -169,11 +167,11 @@ class PhoenixRouterFixtureTest : HeavyTestCase() {
         /** The shapes, `null` on a leg the `Phoenix.Component` fixture has no lock for, kept with a failure for the class. */
         val shapes: Result<Compiled?> by lazy {
             runCatching {
-                if (!hasLegLock(COMPONENT_FIXTURE)) return@runCatching null
+                if (!hasLegLock(PhoenixComponentFixture.FIXTURE)) return@runCatching null
 
                 compile("phoenix-router-shapes", "phoenixComponentFixture") { project ->
-                    FileUtil.copyFileOrDir(File(COMPONENT_FIXTURE, "mix.exs"), File(project, "mix.exs"))
-                    FileUtil.copyDir(File(COMPONENT_FIXTURE, "locks"), File(project, "locks"))
+                    FileUtil.copyFileOrDir(File(PhoenixComponentFixture.FIXTURE, "mix.exs"), File(project, "mix.exs"))
+                    FileUtil.copyDir(File(PhoenixComponentFixture.FIXTURE, "locks"), File(project, "locks"))
                     FileUtil.copyDir(File(FIXTURE, "oracle"), File(project, "oracle"))
                     FileUtil.copyDir(SHAPES, File(project, "lib"))
                     for ((helpers, routes) in listOf(true to HELPERS_COMPILED, true to MANY_ROUTES, false to MANY_ROUTES)) {

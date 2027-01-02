@@ -49,8 +49,8 @@ class RouteTieTest : HeavyTestCase() {
             /users/settings/confirm-email/:token: "", "users", "settings", "confirm-email", "" token
             /a/:id/b/:tab: "", "a", "" id, "b", "" tab
             /a-:id: "", "a-" id
-            /files/*rest: "", "files", "" rest
-            /f/pre*rest: "", "f", "pre" rest
+            /files/*rest: "", "files", "" *rest
+            /f/pre*rest: "", "f", "pre" *rest
             /a\:b: "", "a:b"
             /a\*b: "", "a*b"
             /:_x: "", "" _x
@@ -63,7 +63,7 @@ class RouteTieTest : HeavyTestCase() {
                 val path = row.substringBefore(": ")
 
                 "$path: " + RouteReader.segments(path).joinToString { segment ->
-                    "\"${segment.literal}\"" + segment.name?.let { " $it" }.orEmpty()
+                    "\"${segment.literal}\"" + segment.name?.let { if (segment.glob) " *$it" else " $it" }.orEmpty()
                 }
             },
         )
@@ -296,6 +296,16 @@ class RouteTieTest : HeavyTestCase() {
             get /lib/lib: call 57:3, module RouteTie.LibController@none, action :lib@none
             get /fn: call 59:13, module RouteTie.FnController@59:24, action :fn@59:47
             get /each: call 62:35, module RouteTie.EachController@62:45, action :each@62:70
+            get /tops: call 64:3, module RouteTie.TopController@64:22, action :index@none
+            get /outers: call 66:3, module RouteTie.OuterController@66:24, action :index@none
+            get /outers/:outer_id/inners: call 67:5, module RouteTie.InnerController@67:26, action :index@none
+            get /outers/:outer_id/inner: call 68:5, module RouteTie.InnerController@68:19, action :inner@68:45
+            get /loops: call 73:7, module RouteTie.LoopController@73:23, action :index@none
+            get /eaches: call 76:39, module RouteTie.EachesController@76:55, action :index@none
+            get /blocked: call 79:8, module RouteTie.BlockedController@79:24, action :blocked@79:52
+            get /deep: call 82:42, module RouteTie.DeepController@82:52, action :deep@82:68
+            get /deeps: call 83:43, module RouteTie.DeepsController@83:59, action :index@none
+            get /kept: call 86:21, module RouteTie.KeptController@86:34, action :kept@86:59
         """
 
         /** The generated router's routes, `live_dashboard`'s built inside its macro. */

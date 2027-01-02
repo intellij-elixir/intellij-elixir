@@ -81,7 +81,7 @@ internal class ExpanderWarmUp(private val project: Project) {
         return heldOrWarm(template, askedIn(template), { holder.ownerHeld(template, ::inputsOf) }, missing) {
             if (!template.isValid) return@heldOrWarm
             val owner = holder.warmOwner(template, ::inputsOf) as? ProjectModules.TemplateOwner.Module ?: return@heldOrWarm
-            owner.router?.let { holder.warm(template, it, owner.inputs) }
+            owner.routes.router?.let { holder.warm(template, it, owner.inputs) }
         }.owner
     }
 

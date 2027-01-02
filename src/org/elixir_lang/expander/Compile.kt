@@ -469,7 +469,7 @@ internal class BodyValues(
      * The site that stands for the code running now: the outermost statement running it, else the unit being stepped;
      * `null` where the walk runs none, as for a macro's code run as the body expands.
      */
-    private val runningSite: ElixirAst?
+    val runningSite: ElixirAst?
         get() = running.firstOrNull()?.site ?: stepping.lastOrNull()
 
     /**
@@ -2234,7 +2234,7 @@ private fun nameError(name: String, isAtom: Boolean, run: Run): String? {
  * [at], when one did.
  */
 internal fun Compiling.write(effect: Effect, at: ElixirAst, statement: Boolean, run: Run, injected: Injected? = null): EffectOutcome {
-    effects += AttributeLog.Logged(effect, at, statement, (effect as? Effect.Write)?.held?.let { tie(at, it, run) })
+    effects += AttributeLog.Logged(effect, at, statement, (effect as? Effect.Write)?.held?.let { tie(at, it, run, values.runningSite) })
 
     return applied(effect, statement, at, injected, this, run)
 }

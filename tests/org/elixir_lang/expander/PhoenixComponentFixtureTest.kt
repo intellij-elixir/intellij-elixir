@@ -1,16 +1,15 @@
 package org.elixir_lang.expander
 
 import com.ericsson.otp.erlang.OtpErlangAtom
-import com.ericsson.otp.erlang.OtpErlangBinary
 import com.ericsson.otp.erlang.OtpErlangList
 import com.ericsson.otp.erlang.OtpErlangMap
 import com.ericsson.otp.erlang.OtpErlangObject
 import com.ericsson.otp.erlang.OtpErlangTuple
 import com.intellij.openapi.util.TextRange
-import com.intellij.openapi.util.io.FileUtil
 import org.elixir_lang.NameArity
 import org.elixir_lang.coverage.ExpanderProgress
 import org.elixir_lang.coverage.macroName
+import org.elixir_lang.expander.PhoenixComponentFixture.compiled
 import org.elixir_lang.junit.HeavyTestCase
 import org.elixir_lang.language_level.ElixirLanguageFeature.MAP_ATOM_KEYS_IN_ATOM_INDEX_ORDER
 import org.elixir_lang.lowering.ElixirAst
@@ -19,7 +18,7 @@ import org.elixir_lang.psi.Import.Term
 import java.io.File
 
 /**
- * The expander's view of the modules of the Mix project in [FIXTURE] as Elixir's compile of it gives it: the functions
+ * The expander's view of the modules of the Mix project in [PhoenixComponentFixture] as Elixir's compile of it gives it: the functions
  * and macros of each of [MODULES]; for the component modules and calls `lib/probe.ex`'s macros probe, their
  * `__components__/0`, `__global__?/1` and what their wrappers return; and how each module of `routes/`, which Mix
  * doesn't compile, ends on its own.
@@ -121,13 +120,11 @@ class PhoenixComponentFixtureTest : HeavyTestCase() {
      */
     fun testEachVerifiedRouteFormEndsAsElixirsCompileDoes() {
         val compiled = compiled ?: return
-        val oracle = etf(File(compiled.oracle, "routes.etf")) as OtpErlangMap
         val holder = ProjectModules(project)
         val level = legLevel()
-        val forms = File(compiled.project, "routes").listFiles()!!.map { it.nameWithoutExtension }.sorted()
+        val forms = PhoenixComponentFixture.forms(compiled)
 
-        val expected = forms.map { form ->
-            val outcome = oracle.get(OtpErlangBinary(form.toByteArray())) as OtpErlangMap
+        val expected = forms.map { (form, outcome) ->
             val raised = outcome.get(OtpErlangAtom("raised"))
 
             "$form " + when {
@@ -136,7 +133,7 @@ class PhoenixComponentFixtureTest : HeavyTestCase() {
                 else -> "raised ${(raised as OtpErlangAtom).atomValue()}"
             }
         }
-        val actual = forms.map { form ->
+        val actual = forms.map { (form) ->
             val result = expansion(holder, corpus!!.psi(compiled.project, "routes/$form.ex")).modules.single()
 
             "$form " + when (val ended = result.ended) {
@@ -162,33 +159,12 @@ class PhoenixComponentFixtureTest : HeavyTestCase() {
     }
 
     private companion object {
-        val FIXTURE: File = File("testData/org/elixir_lang/expander/phoenix_component").absoluteFile
         val MODULES = listOf("Remote", "Forms", "Globals", "WithSigil", "Translations").map { "Elixir.PhoenixComponentFixture.$it" } +
             listOf("Layouts", "ColocatedLive").map { "Elixir.PhoenixComponentFixtureWeb.$it" }
         const val PROBE = "Elixir.PhoenixComponentFixture.Probe"
 
         /** Not lib/probe.ex or a file of [MODULES], whose own modules are compiling, so not loaded, while it asks. */
         const val ASKER = "lib/phoenix_component_fixture_web/endpoint.ex"
-
-        /**
-         * Compiled once for the class, since compiling LiveView takes most of a minute, and a failure kept, not compiled
-         * again for each test; `null` where the leg has no lock.
-         */
-        val compiling: Result<MixFixture?> by lazy { runCatching(::compile) }
-        val compiled: MixFixture? get() = compiling.getOrThrow()
-
-        /** The fixture compiled, with its dependencies, and what Elixir's oracle script wrote. */
-        fun compile(): MixFixture? {
-            if (!hasLegLock(FIXTURE)) return null
-
-            val fixture = MixFixture("phoenix-component-fixture", "phoenixComponentFixture", "phoenix_live_view", "phoenix_component_fixture")
-
-            FileUtil.copyDir(FIXTURE, fixture.project)
-            fixture.compile()
-            fixture.runOracle("PHOENIX_COMPONENT_ORACLE")
-
-            return fixture
-        }
 
         /** The route structs of the list [term], each field but `warn_location` in name order. */
         fun routes(term: OtpErlangObject): String =
