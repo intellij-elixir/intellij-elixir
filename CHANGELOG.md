@@ -22,6 +22,8 @@
 
 ### Enhancements
 
+- [#5317](https://github.com/intellij-elixir/intellij-elixir/pull/5317) [@sh41](https://github.com/sh41)
+  - **The completion list opens by itself after a struct's `%`, a module attribute's `@`, a sigil's `~` and a bitstring's `::`.** Refs [#5172](https://github.com/intellij-elixir/intellij-elixir/issues/5172).
 - [#5303](https://github.com/intellij-elixir/intellij-elixir/pull/5303) [@sh41](https://github.com/sh41)
   - **Typing `<.` or `<Layouts.` in a HEEx template lists the components you can use there.** Each comes with its module, and HTML tags are left out. Fixes [#4074](https://github.com/intellij-elixir/intellij-elixir/issues/4074).
   - **In a component's tag, the module and the function are each a link: Ctrl+click on `Layouts` in `<Layouts.app>` opens the module, and on `app` the function.** Quick Documentation shows what it shows for the call.
@@ -441,6 +443,12 @@
 
 ### Bug Fixes
 
+- [#5317](https://github.com/intellij-elixir/intellij-elixir/pull/5317) [@sh41](https://github.com/sh41)
+  - **With "Run the expander" on, struct names after `%` are listed as they are found, and a module that has no struct, such as a Phoenix router or endpoint, is no longer among them.** The next list after `%` no longer runs the same modules again. Refs [#5172](https://github.com/intellij-elixir/intellij-elixir/issues/5172).
+  - **After `%`, a struct's alias in the file is listed above full names that match no better, even ones accepted before.** Refs [#5172](https://github.com/intellij-elixir/intellij-elixir/issues/5172).
+  - **With "Run the expander" on, accepting a struct's name above a line that starts with `{` writes the struct's own `{}`.** The caret went into the next line's braces. Refs [#5172](https://github.com/intellij-elixir/intellij-elixir/issues/5172).
+  - **Completing `@do` no longer writes `@@doc`.** After an `@`, `@doc` is the only built-in live template offered. Refs [#5172](https://github.com/intellij-elixir/intellij-elixir/issues/5172).
+  - **A variable in a map's key, as in `%{{k, 1} => }`, resolves to its parameter while the value is still to be typed.** Refs [#5172](https://github.com/intellij-elixir/intellij-elixir/issues/5172).
 - [#5309](https://github.com/intellij-elixir/intellij-elixir/pull/5309) [@sh41](https://github.com/sh41)
   - **With "Run the expander" on, code in a later clause of a `case`, `if`, `try`, `with` or other such construct reads its own aliases and imports, whatever an earlier clause holds that the plugin can't expand.** Refs [#5129](https://github.com/intellij-elixir/intellij-elixir/issues/5129).
   - **With "Run the expander" on, completion in the arguments of a call Elixir raises at, such as one that two imported modules define, offers what is in scope there.** Refs [#5129](https://github.com/intellij-elixir/intellij-elixir/issues/5129).
