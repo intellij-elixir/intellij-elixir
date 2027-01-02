@@ -4,8 +4,11 @@ import com.intellij.ide.impl.HeadlessDataManager
 import com.intellij.model.psi.PsiSymbolReferenceService
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.code_insight.assertGotoDeclarationChosenAtCaret
+import org.elixir_lang.code_insight.destinationLine
 import org.elixir_lang.code_insight.enclosingCallAtCaret
 import org.elixir_lang.code_insight.gotoDeclarationDestinationAtCaret
+import org.elixir_lang.code_insight.gotoDeclarationTargetsAtCaret
+import org.elixir_lang.declaration.eachExpander
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil
@@ -41,6 +44,27 @@ class CallbackImplGotoDeclarationTest : PlatformTestCase() {
             .firstOrNull()
         assertNotNull("Expected the caret to land inside the @callback", enclosingAttribute)
         assertEquals("@callback", ElixirPsiImplUtil.moduleAttributeName(enclosingAttribute!!))
+    }
+
+    /** The behaviour's `.beam` lists `kept/1` alone, though its attached source writes `gone/1` as well. */
+    fun testGoToDeclarationGoesToTheCallbacksABehavioursBeamLists() =
+        assertGoesToOfBeamOnly(
+            "Chosen",
+            "gone" to listOf("caller.ex: def gone(x), do: x"),
+            "kept" to listOf("written.ex: @callback kept(term) :: term"),
+        )
+
+    /** Go to Declaration from the head of each function of a module of `BeamOnly`'s [behaviour], whose source is attached. */
+    private fun assertGoesToOfBeamOnly(behaviour: String, vararg destinations: Pair<String, List<String>>) {
+        BeamOnly.addTo(myFixture, sources = true)
+
+        eachExpander(module, testRootDisposable) {
+            for ((name, lines) in destinations) {
+                myFixture.configureByText("caller.ex", "defmodule Caller do\n  @behaviour BeamOnly.$behaviour\n\n  def <caret>$name(x), do: x\nend\n")
+
+                assertEquals(name, lines, myFixture.gotoDeclarationTargetsAtCaret().orEmpty().map { it.destinationLine() }.map { "${it.file}: ${it.text}" })
+            }
+        }
     }
 
     /** The head's defaults give the clause the arity the `@callback` declares. */

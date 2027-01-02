@@ -28,15 +28,15 @@ internal object BeamOnly {
 
     /**
      * Adds the library to [fixture]'s project, each module under `BeamOnly` that [changed] names with those bytes, and
-     * with the source of `BeamOnly.Beh` and `BeamOnly.More` where [sources], and returns the folder that holds them.
+     * with the sources of the behaviours that have one where [sources], and returns the folder that holds them.
      */
     fun addTo(fixture: CodeInsightTestFixture, sources: Boolean = false, changed: Map<String, ByteArray> = emptyMap()): VirtualFile {
         val committed = File(ROOT, "ebin").listFiles()!!.associate { it.nameWithoutExtension to it.readBytes() }
-        val source = File(ROOT, "source/behaviour.ex")
+        val written = File(ROOT, "source").listFiles()!!.associate { it.name to it.readText() }
 
         return fixture.attachLibrary(
             committed + changed.mapKeys { (name, _) -> atom(name) },
-            if (sources) listOf(mapOf(source.name to source.readText())) else emptyList(),
+            if (sources) listOf(written) else emptyList(),
         )
     }
 
