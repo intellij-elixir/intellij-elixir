@@ -8,7 +8,6 @@ import com.intellij.psi.ResolveState
 import com.intellij.psi.scope.PsiScopeProcessor
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
-import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.psi.*
@@ -222,10 +221,9 @@ abstract class Module : PsiScopeProcessor {
          */
         private fun argumentModulars(call: Call): List<Call> =
             CachedValuesManager.getCachedValue(call) {
-                CachedValueProvider.Result.create(
-                    buildList { addArgumentModulars(call) }.ifEmpty { emptyList() },
-                    PsiModificationTracker.MODIFICATION_COUNT
-                )
+                val until = contextTracker(call)
+
+                CachedValueProvider.Result.create(buildList { addArgumentModulars(call) }.ifEmpty { emptyList() }, until)
             }
 
         private fun MutableList<Call>.addArgumentModulars(element: PsiElement) {

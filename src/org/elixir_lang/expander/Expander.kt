@@ -1587,7 +1587,10 @@ internal fun doBody(node: ElixirAst.Call): ElixirAst? =
  * the call defines, not in the env the call is in.
  */
 internal fun definesModule(dispatch: Dispatch?): Boolean =
-    dispatch?.receiver == "Elixir.Kernel" && dispatch.name in MODULE_DEFINING
+    dispatch?.receiver == "Elixir.Kernel" && isModuleDefiningName(dispatch.name)
+
+/** Whether [name] is that of a macro [definesModule] is true of, whatever a call of it reaches. */
+internal fun isModuleDefiningName(name: String?): Boolean = name in MODULE_DEFINING
 
 private val MODULE_DEFINING = setOf("defmodule", "defimpl", "defprotocol")
 

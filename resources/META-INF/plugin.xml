@@ -562,6 +562,7 @@
         <!-- Go To Implementations -->
 
         <stubIndex implementation="org.elixir_lang.psi.stub.index.ImplementedProtocolName"/>
+        <stubIndex implementation="org.elixir_lang.psi.stub.index.SettledProtocolName"/>
         <definitionsScopedSearch implementation="org.elixir_lang.DefinitionsScopedSearch"/>
         <!-- Concise row rendering for the Go To Implementation / Go To Target popups. -->
         <gotoTargetPresentationProvider

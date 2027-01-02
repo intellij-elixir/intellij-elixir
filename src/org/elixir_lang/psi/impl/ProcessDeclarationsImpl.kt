@@ -8,7 +8,6 @@ import com.intellij.psi.scope.PsiScopeProcessor
 import com.intellij.psi.util.CachedValue
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
-import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.ecto.Query
@@ -406,6 +405,7 @@ object ProcessDeclarationsImpl {
 
     private fun declaringChildren(scope: PsiElement): DeclaringChildren =
         CachedValuesManager.getCachedValue(scope, DECLARING_CHILDREN) {
+            val until = contextTracker(scope)
             val children = scope.childExpressions().toList()
             val newScope = children.associateWith {
                 ProgressManager.checkCanceled()
@@ -424,7 +424,7 @@ object ProcessDeclarationsImpl {
                     ),
                     children.withIndex().associate { (position, child) -> child to position }
                 ),
-                PsiModificationTracker.MODIFICATION_COUNT
+                until
             )
         }
 

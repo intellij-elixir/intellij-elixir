@@ -12,7 +12,6 @@ import com.intellij.psi.util.CachedValue
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
 import com.intellij.psi.util.ParameterizedCachedValue
-import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.psi.util.isAncestor
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
@@ -21,6 +20,7 @@ import org.elixir_lang.ElixirLanguage
 import org.elixir_lang.declaration.Form
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.expanderAnswers
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
 import org.elixir_lang.psi.scope.call_definition_clause.Declarations
 import org.elixir_lang.psi.visitedElementSet
@@ -132,7 +132,9 @@ class CallableTable private constructor(nodes: List<Node>) {
                 }
                 else -> try {
                     CachedValuesManager.getCachedValue(modular, if (foreign) FOREIGN_KEY else KEY) {
-                        CachedValueProvider.Result.create(build(modular, foreign), PsiModificationTracker.MODIFICATION_COUNT)
+                        val until = expanderAnswers(modular)
+
+                        CachedValueProvider.Result.create(build(modular, foreign), until)
                     }
                 } catch (_: AbandonedBuild) {
                     null

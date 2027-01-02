@@ -6,6 +6,7 @@ import com.intellij.psi.impl.source.resolve.ResolveCache
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Found
+import org.elixir_lang.declaration.Location
 import org.elixir_lang.declaration.Resolved
 import org.elixir_lang.declaration.Uncertain
 import org.elixir_lang.declaration.Use as DeclarationUse
@@ -37,13 +38,18 @@ object Callable : ResolveCache.PolyVariantResolver<org.elixir_lang.reference.Cal
         fun results(): List<ResolveResult> = variables + Resolved.results(projection)
     }
 
-    /** What [call] resolves to, its declared part read from [feature]'s source. */
+    /** What [call] resolves to, its declared part read from [feature]'s source, as far as [locates] says. */
     @RequiresReadLock
-    fun answer(call: Call, incompleteCode: Boolean, feature: Feature = Feature.SYMBOL_REFERENCES): Answer {
+    fun answer(
+        call: Call,
+        incompleteCode: Boolean,
+        feature: Feature = Feature.SYMBOL_REFERENCES,
+        locates: Location = feature.readsLocation,
+    ): Answer {
         val variables = Variables.of(call, incompleteCode)
         val bound = bound(variables)
 
-        return answer(DeclarationUse.of(call), incompleteCode, feature, variables, bound)
+        return answer(DeclarationUse.of(call), incompleteCode, feature, variables, bound, locates)
     }
 
     /** What [use] resolves to, its declared part read from [feature]'s source, beside [variables], which [bound] says bind its name. */
@@ -54,8 +60,9 @@ object Callable : ResolveCache.PolyVariantResolver<org.elixir_lang.reference.Cal
         feature: Feature,
         variables: List<ResolveResult> = emptyList(),
         bound: Boolean = false,
+        locates: Location = feature.readsLocation,
     ): Answer {
-        val step = use?.let { Resolved.answer(it, incompleteCode, bound, feature) }
+        val step = use?.let { Resolved.answer(it, incompleteCode, bound, feature, locates) }
 
         return Answer(variables, bound, Resolved.projection(step?.preferred.orEmpty(), feature), use, step?.absence)
     }

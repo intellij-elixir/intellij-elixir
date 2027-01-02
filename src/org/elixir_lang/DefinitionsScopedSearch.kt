@@ -1,11 +1,15 @@
 package org.elixir_lang
 
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.QueryExecutorBase
+import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
+import com.intellij.psi.SmartPointerManager
 import com.intellij.psi.search.searches.DefinitionsScopedSearch
 import com.intellij.util.Processor
+import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
 import org.elixir_lang.beam.psi.Module as BeamModule
 import org.elixir_lang.beam.psi.impl.ModuleElementImpl
@@ -24,13 +28,38 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.declaringModuleCall
 import org.elixir_lang.psi.impl.referredModulars
 import org.elixir_lang.psi.outerMostQualifiableAlias
+import java.util.concurrent.Callable
 
 internal class DefinitionsScopedSearch :
-    QueryExecutorBase<PsiElement, DefinitionsScopedSearch.SearchParameters>(/* requireReadAction = */ true) {
+    QueryExecutorBase<PsiElement, DefinitionsScopedSearch.SearchParameters>() {
+    /**
+     * In the background a write restarts the search, so what it finds is handed on once it is over: the list Go to
+     * Implementation shows can't be given an implementation twice.
+     */
     override fun processQuery(
         queryParameters: DefinitionsScopedSearch.SearchParameters,
         consumer: Processor<in PsiElement>
     ) {
+        if (ApplicationManager.getApplication().isReadAccessAllowed) return search(queryParameters, consumer)
+
+        val found = ReadAction.nonBlocking(Callable {
+            buildList {
+                if (queryParameters.isQueryValid) {
+                    search(queryParameters) { add(SmartPointerManager.createPointer(it)) }
+                }
+            }
+        }).inSmartMode(queryParameters.project).executeSynchronously()
+
+        for (pointer in found) {
+            ProgressManager.checkCanceled()
+
+            val next = ReadAction.computeBlocking<Boolean, RuntimeException> { pointer.element?.let(consumer::process) ?: true }
+            if (!next) return
+        }
+    }
+
+    @RequiresReadLock
+    private fun search(queryParameters: DefinitionsScopedSearch.SearchParameters, consumer: Processor<in PsiElement>) {
         when (val element = queryParameters.element) {
             // Only the searched call can be a use: a modular an alias names is a declaration.
             is Call -> processQuery(element, consumer, uses = true)

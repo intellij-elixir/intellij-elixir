@@ -4,6 +4,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Module.NO_VALUE
+import org.elixir_lang.expander.LexicalAliases
 import org.elixir_lang.module.RegisterAttribute
 import org.elixir_lang.psi.*
 import org.elixir_lang.psi.__module__.enclosingQuote as enclosingQuoteOf
@@ -51,6 +52,9 @@ interface SyntacticCall {
 
     /** [CallDefinitionClause.isWrittenHead] as the call's stub keeps it; `null` without a stub, and while one is built. */
     fun stubbedWrittenHead(): Boolean?
+
+    /** [Implementation.settledProtocol] as the call's stub keeps it; `null` without a stub, and while one is built. */
+    fun stubbedSettledProtocol(): String?
     fun isCalling(resolvedModuleName: String, functionName: String): Boolean
     fun isCalling(resolvedModuleName: String, functionName: String, resolvedFinalArity: Int): Boolean
     fun isCallingMacro(resolvedModuleName: String, functionName: String): Boolean
@@ -129,6 +133,9 @@ interface SyntacticCall {
     fun canonicalNameSet(): Set<String>
     fun implementedProtocolName(): String?
 
+    /** [LexicalAliases.protocolSettledBy], which reads only the call's file. */
+    fun protocolSettledByText(): String?
+
     companion object {
         @JvmStatic
         fun of(call: Call): SyntacticCall = PsiBacked(call)
@@ -170,6 +177,7 @@ private open class PsiBacked(val call: Call) : SyntacticCall {
     override fun finalArity(): Int? = call.finalArity()
     override fun hasDoBlockOrKeyword(): Boolean = call.hasDoBlockOrKeyword()
     override fun stubbedWrittenHead(): Boolean? = ((call as? StubBased<*>)?.stub as? Stubbic)?.isWrittenHead
+    override fun stubbedSettledProtocol(): String? = ((call as? StubBased<*>)?.stub as? Stubbic)?.settledProtocol
 
     override fun isCalling(resolvedModuleName: String, functionName: String): Boolean =
         call.isCalling(resolvedModuleName, functionName)
@@ -299,12 +307,14 @@ private open class PsiBacked(val call: Call) : SyntacticCall {
     override fun canonicalName(): String? = CanonicallyNamedImpl.canonicalName(this)
     override fun canonicalNameSet(): Set<String> = CanonicallyNamedImpl.canonicalNameSet(this)
     override fun implementedProtocolName(): String? = Implementation.implementedProtocolName(this)
+    override fun protocolSettledByText(): String? = LexicalAliases.protocolSettledBy(call)
 }
 
 private class StubBuildView(call: Call) : PsiBacked(call) {
     override fun wrap(found: Call): PsiBacked = StubBuildView(found)
 
     override fun stubbedWrittenHead(): Boolean? = null
+    override fun stubbedSettledProtocol(): String? = null
 
     override fun confirms(resolvedModuleName: String, functionName: String, resolvedFinalArity: Int?): Boolean = true
 }

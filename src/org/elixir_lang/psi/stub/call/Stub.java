@@ -44,6 +44,7 @@ public class Stub<T extends org.elixir_lang.psi.call.StubBased> extends NamedStu
     private final Set<StringRef> canonicalNameSet;
     private final boolean hasDoBlockOrKeyword;
     private final boolean isWrittenHead;
+    private final StringRef settledProtocol;
     private final int resolvedFinalArity;
     private final StringRef resolvedFunctionName;
     @Nullable
@@ -65,6 +66,7 @@ public class Stub<T extends org.elixir_lang.psi.call.StubBased> extends NamedStu
                 int resolvedFinalArity,
                 boolean hasDoBlockOrKeyword,
                 boolean isWrittenHead,
+                @NotNull String settledProtocol,
                 @NotNull String name,
                 @NotNull Set<String> canonicalNameSet,
                 @Nullable String implementedProtocolName,
@@ -77,6 +79,7 @@ public class Stub<T extends org.elixir_lang.psi.call.StubBased> extends NamedStu
                 resolvedFinalArity,
                 hasDoBlockOrKeyword,
                 isWrittenHead,
+                StringRef.fromString(settledProtocol),
                 StringRef.fromString(name),
                 setStringToSetStringRef(canonicalNameSet),
                 StringRef.fromString(implementedProtocolName),
@@ -91,6 +94,7 @@ public class Stub<T extends org.elixir_lang.psi.call.StubBased> extends NamedStu
                  int resolvedFinalArity,
                  boolean hasDoBlockOrKeyword,
                  boolean isWrittenHead,
+                 @NotNull String settledProtocol,
                  @NotNull String name,
                  @NotNull Set<String> canonicalNameSet,
                  @Nullable Definition definition,
@@ -104,6 +108,7 @@ public class Stub<T extends org.elixir_lang.psi.call.StubBased> extends NamedStu
                 resolvedFinalArity,
                 hasDoBlockOrKeyword,
                 isWrittenHead,
+                StringRef.fromString(settledProtocol),
                 StringRef.fromString(name),
                 setStringToSetStringRef(canonicalNameSet),
                 definition,
@@ -123,6 +128,7 @@ public class Stub<T extends org.elixir_lang.psi.call.StubBased> extends NamedStu
                 deserialized.resolvedFinalArity,
                 deserialized.hasDoBlockOrKeyword,
                 deserialized.isWrittenHead,
+                deserialized.settledProtocol,
                 deserialized.name,
                 deserialized.canonicalNameSet,
                 deserialized.implementedProtocolName,
@@ -137,6 +143,7 @@ public class Stub<T extends org.elixir_lang.psi.call.StubBased> extends NamedStu
                  int resolvedFinalArity,
                  boolean hasDoBlockOrKeyword,
                  boolean isWrittenHead,
+                 @NotNull StringRef settledProtocol,
                  @NotNull StringRef name,
                  @NotNull Set<StringRef> canonicalNameSet,
                  @Nullable StringRef implementedProtocolName,
@@ -149,6 +156,7 @@ public class Stub<T extends org.elixir_lang.psi.call.StubBased> extends NamedStu
                 resolvedFinalArity,
                 hasDoBlockOrKeyword,
                 isWrittenHead,
+                settledProtocol,
                 name,
                 canonicalNameSet,
                 definition(
@@ -169,6 +177,7 @@ public class Stub<T extends org.elixir_lang.psi.call.StubBased> extends NamedStu
                  int resolvedFinalArity,
                  boolean hasDoBlockOrKeyword,
                  boolean isWrittenHead,
+                 @NotNull StringRef settledProtocol,
                  @NotNull StringRef name,
                  @NotNull Set<StringRef> canonicalNameSet,
                  @Nullable Definition definition,
@@ -178,6 +187,7 @@ public class Stub<T extends org.elixir_lang.psi.call.StubBased> extends NamedStu
         this.canonicalNameSet = canonicalNameSet;
         this.hasDoBlockOrKeyword = hasDoBlockOrKeyword;
         this.isWrittenHead = isWrittenHead;
+        this.settledProtocol = settledProtocol;
         this.resolvedFinalArity = resolvedFinalArity;
         this.resolvedFunctionName = resolvedFunctionName;
         this.resolvedModuleName = resolvedModuleName;
@@ -216,6 +226,13 @@ public class Stub<T extends org.elixir_lang.psi.call.StubBased> extends NamedStu
     @Override
     public boolean isWrittenHead() {
         return isWrittenHead;
+    }
+
+    /** {@link org.elixir_lang.psi.Implementation#settledProtocol}, as the file's tree answered it. */
+    @NotNull
+    @Override
+    public String getSettledProtocol() {
+        return settledProtocol.getString();
     }
 
     /**

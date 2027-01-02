@@ -31,6 +31,7 @@ import org.elixir_lang.expander.ExpanderSourceRows.rows
 import org.elixir_lang.expander.ExpanderSourceRows.use
 import org.elixir_lang.expander.TypeQualifierShapes.using
 import org.elixir_lang.intellij_elixir.Quoter
+import org.elixir_lang.language_level.ElixirLanguageFeature.UNREQUIRED_MACRO_CALLED_AS_FUNCTION
 import org.elixir_lang.model.psi.ElixirRenameTarget
 import org.elixir_lang.model.psi.config.caret
 import org.elixir_lang.model.psi.highlightUsagesInFileByAction
@@ -57,7 +58,8 @@ class NavigationHeldTest : LegSdkFixtureTestCase() {
 
     /**
      * A remote call into a module whose expansion isn't held runs no expansion of it: the index finds the definition,
-     * uncertain, and once the warm-up the ask started has run, the expansion's.
+     * uncertain, and once the warm-up the ask started has run, the expansion's. Before Elixir 1.13 the asker's own run
+     * reads the macros of each module it calls, so the expansion is held already.
      */
     fun testAColdCallIntoAnotherModuleRunsNoExpansionOfItAndTheAskAfterTheWarmUpFindsItsDefinition() {
         val use = remoteCallIntoB()
@@ -66,9 +68,9 @@ class NavigationHeldTest : LegSdkFixtureTestCase() {
 
         assertEquals(
             rows(
-                "cold" to "B.f/1 INDEXED VALID via [] line 2 INDEX\nabsence MODULE",
+                "cold" to FIRST_FOUND_IN_B,
                 "runs" to "",
-                "warm" to "B.f/1 OWN VALID via [] line 2\nabsence certain",
+                "warm" to FOUND_IN_B,
             ),
             rows("cold" to cold, "runs" to runs, "warm" to ask(use)),
         )
@@ -267,7 +269,7 @@ class NavigationHeldTest : LegSdkFixtureTestCase() {
         add("b.ex", B)
 
         assertEquals(
-            rows("asked" to "B.f/1 INDEXED VALID via [] line 2 INDEX\nabsence MODULE", "after" to "B.f/1 OWN VALID via [] line 2\nabsence certain"),
+            rows("asked" to FIRST_FOUND_IN_B, "after" to FOUND_IN_B),
             askedWhileADeletedFilesWarmUpIsQueued(),
         )
     }
@@ -620,6 +622,17 @@ class NavigationHeldTest : LegSdkFixtureTestCase() {
     private fun add(path: String, text: String): PsiFile = caller(text, "lib/$path")
 
     private companion object {
+        /** `B.f(1)` once `B`'s expansion is held. */
+        const val FOUND_IN_B = "B.f/1 OWN VALID via [] line 2\nabsence certain"
+
+        /** `B.f(1)` at the first ask, its asker's own expansion held. */
+        val FIRST_FOUND_IN_B =
+            if (UNREQUIRED_MACRO_CALLED_AS_FUNCTION.isSufficient(legLevel())) {
+                "B.f/1 INDEXED VALID via [] line 2 INDEX\nabsence MODULE"
+            } else {
+                FOUND_IN_B
+            }
+
         /** `A` uses `Placed`, declares `f/1` with EEx, and calls both `f`s. */
         const val USES_PLACED = "defmodule A do\n  use Placed\n  require EEx\n  EEx.function_from_string(:def, :f, \"<%= a %>\", [:a])\n" +
             "  def g, do: f()\n  def h, do: f(1)\nend\n"

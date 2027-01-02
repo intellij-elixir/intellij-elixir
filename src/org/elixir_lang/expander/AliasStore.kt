@@ -229,7 +229,7 @@ private fun unquotedCalls(call: Call, code: List<PsiElement>): Sequence<Call> =
  * else nothing, so the calls in the code of a call whose modules aren't known count as expanded where it is.
  */
 @RequiresReadLock
-private fun macroCode(call: Call, names: ModuleNames): List<PsiElement> =
+internal fun macroCode(call: Call, names: ModuleNames): List<PsiElement> =
     if (reached(call, names)?.first != null) code(call) else emptyList()
 
 /**
@@ -382,9 +382,11 @@ private fun isDefinition(call: Call): Boolean = DefModule.isDefiningClause(Synta
 /** Whether [call] reaches the macro of a directive, `import`, `require` or `use`, as [aliasStore] reads it. */
 @RequiresReadLock
 private fun reachesDirective(call: Call, names: ModuleNames): Boolean =
-    call.functionName() in DIRECTIVES && reached(call, names) != null
+    isDirectiveName(call.functionName()) && reached(call, names) != null
 
-/** The directives [reachesDirective] reads. */
+/** Whether [name] is that of a directive [reachesDirective] reads, whatever a call of it reaches. */
+internal fun isDirectiveName(name: String?): Boolean = name in DIRECTIVES
+
 private val DIRECTIVES = setOf(IMPORT, REQUIRE, USE)
 
 /** The directives that may bring a macro a call with no qualifier reaches. */
@@ -640,6 +642,13 @@ private val ADDED: Map<String, Map<Pair<String, Int>, ElixirLanguageFeature>> =
 
 /** The names [macroStore] classifies at some module and arity. */
 private val MACRO_NAMES: Set<String> = SPECIAL_FORM_STORES.keys + MACROS.values.flatMap { it.keys }
+
+/** Whether [name] is that of a macro [macroStore] says stores an alias, or may, whatever a call of it reaches. */
+internal fun isStoringName(name: String?): Boolean = name in STORING_NAMES
+
+private val STORING_NAMES: Set<String> =
+    SPECIAL_FORM_STORES.filterValues { it != MacroStore.NONE }.keys +
+        MACROS.values.flatMap { macros -> macros.filterValues { it.store != MacroStore.NONE }.keys }
 
 /** The macros that store no alias, from each arity to the names defined at it. */
 private fun none(vararg byArity: Pair<Int, List<String>>): Map<String, Macro> =

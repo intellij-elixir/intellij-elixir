@@ -148,7 +148,7 @@ private fun paths(sigil: Sigil, original: PsiFile): List<String>? {
             else -> return null
         }
     }
-    val located = warmUp.locateHeld(asker, router ?: return null, inputs)
+    val located = warmUp.locateHeld(asker, router ?: return null, inputs, ExpanderWarmUp.askedIn(asker))
 
     return (located as? ProjectModules.Located.Source)?.result?.let(::routePaths)
 }

@@ -34,6 +34,7 @@ import org.elixir_lang.psi.impl.siblingExpressions
 import org.elixir_lang.psi.scope.WhileIn.whileIn
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.psi.stub.type.call.Stub.isModular
+import org.elixir_lang.reference.followed
 import org.elixir_lang.reference.resolver.Module as ModuleResolver
 import org.jetbrains.annotations.TestOnly
 
@@ -393,10 +394,7 @@ abstract class CallDefinitionClause : PsiScopeProcessor {
     private fun executeOnUnknownMacroCall(macroCall: Call, state: ResolveState): Boolean =
         if (macroCall.isAncestor(state.get(ENTRANCE), strict = true)) {
             macroCall
-                .reference?.let { it as PsiPolyVariantReference }
-                ?.multiResolve(false)?.asSequence()
-                ?.filter(ResolveResult::isValidResult)
-                ?.mapNotNull(ResolveResult::getElement)
+                .reference?.let(::followed)?.asSequence()
                 ?.filterIsInstance<Call>()
                 ?.filter { org.elixir_lang.psi.CallDefinitionClause.capabilities(it)?.quotesArguments == true }
                 ?.let { macroDefinitions ->

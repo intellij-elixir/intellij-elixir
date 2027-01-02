@@ -43,9 +43,6 @@ import org.elixir_lang.sdk.SdkFixtures
 import org.elixir_lang.sdk.elixir.ElixirSdkLookup
 import org.elixir_lang.sdk.elixir.sdk
 import java.io.File
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.TimeUnit
 import org.elixir_lang.mix.Project as MixProject
 import org.elixir_lang.reference.resolver.Module as ModuleResolver
 
@@ -282,20 +279,8 @@ class DependencyInContentTest : LegSdkFixtureTestCase() {
     }
 
     /** [ask]'s answer with the warm-ups it starts held back until it returns, so that it reads nothing one of them expanded. */
-    private fun <T> beforeAnyWarmUp(ask: () -> T): T {
-        val warmUp = ExpanderWarmUp.getInstance(project)
-        val executor = ExpanderWarmUp::class.java.getDeclaredField("executor").apply { isAccessible = true }.get(warmUp) as ExecutorService
-        val gate = CountDownLatch(1)
-        executor.submit { gate.await(60, TimeUnit.SECONDS) }
-
-        return withWarmUpsInTheBackground {
-            try {
-                ask()
-            } finally {
-                gate.countDown()
-            }
-        }
-    }
+    private fun <T> beforeAnyWarmUp(ask: () -> T): T =
+        withWarmUpsInTheBackground { ExpanderWarmUp.getInstance(project).busy(ask) }
 
     // The layouts
 

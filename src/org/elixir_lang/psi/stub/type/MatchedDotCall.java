@@ -5,6 +5,7 @@ import com.intellij.psi.stubs.StubElement;
 import com.intellij.psi.stubs.StubInputStream;
 import org.elixir_lang.psi.CallDefinitionClause;
 import org.elixir_lang.psi.ElixirMatchedDotCall;
+import org.elixir_lang.psi.Implementation;
 import org.elixir_lang.psi.impl.ElixirMatchedDotCallImpl;
 import org.elixir_lang.psi.call.SyntacticCall;
 import org.elixir_lang.psi.stub.call.Deserialized;
@@ -49,6 +50,7 @@ public class MatchedDotCall extends Stub<org.elixir_lang.psi.stub.MatchedDotCall
                 call.resolvedFinalArity(),
                 call.hasDoBlockOrKeyword(),
                 CallDefinitionClause.isWrittenHead(call),
+                Implementation.settledProtocol(call),
                 StringUtil.notNullize(call.name(), "?"),
                 canonicalNameSet(call, nameable),
                 call.implementedProtocolName(),

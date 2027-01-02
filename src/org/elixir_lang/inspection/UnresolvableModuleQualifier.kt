@@ -55,7 +55,7 @@ class UnresolvableModuleQualifier : LocalInspectionTool() {
                 checkQualifier(o)
 
             private fun checkQualifier(qualified: Qualified) {
-                if (Unquote.isQualified(qualified)) {
+                if (Unquote.isQualified(qualified) && QuoteMacro.encloses(qualified)) {
                     return
                 }
 

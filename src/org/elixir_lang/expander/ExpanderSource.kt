@@ -52,6 +52,7 @@ import org.elixir_lang.declaration.QualifiedModule
 import org.elixir_lang.declaration.Found
 import org.elixir_lang.declaration.Head
 import org.elixir_lang.declaration.IndexOnly
+import org.elixir_lang.declaration.Location
 import org.elixir_lang.declaration.ModuleTypes
 import org.elixir_lang.declaration.Reach
 import org.elixir_lang.declaration.RecordedDoc
@@ -123,6 +124,7 @@ import org.elixir_lang.psi.__module__.enclosingQuoteOrModular
 import org.elixir_lang.psi.__module__.outermostQuote
 import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.call.StubBased
 import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.qualification.Qualified
@@ -147,6 +149,8 @@ import org.elixir_lang.psi.scope.call_definition_clause.Declarations
 import org.elixir_lang.psi.stub.call.Stubbic
 import org.elixir_lang.psi.stub.index.AllName
 import org.elixir_lang.psi.stub.index.ImplementedProtocolName
+import org.elixir_lang.psi.stub.index.NO_SETTLED_PROTOCOL
+import org.elixir_lang.psi.stub.index.SETTLED_PROTOCOL_NAME
 import org.elixir_lang.psi.stub.type.Named
 import org.elixir_lang.psi.stub.type.call.Stub
 import org.elixir_lang.reference.resolver.effectiveVirtualFile
@@ -2379,18 +2383,19 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
         if (DumbService.isDumb(file.project)) return null
         val holder = ProjectModules.getInstance(file.project)
         val inputs = basis.inputs ?: return null
+        val mayExpand = ExpanderThreads.mayExpand()
+        val through = if (mayExpand && reads === Computing) reads else HeldOnly(ExpanderWarmUp.askedIn(element))
 
         basis.template?.let { reading ->
             val run = reading.run
             val lowering = lazy(LazyThreadSafetyMode.NONE) { Lowering.held(file, inputs.level) }
-            val through = if (ExpanderThreads.mayExpand()) reads else HeldOnly
 
             return At(run.file, run.range, inputs, holder, lazyOf(run.indexed), readsEnv, through, reading, lowering)
         }
 
-        val (index, through) =
-            if (ExpanderThreads.mayExpand()) lazy(LazyThreadSafetyMode.NONE) { Computing.indexed(file, inputs) } to reads
-            else lazyOf(HeldOnly.indexed(file, inputs) ?: return null) to HeldOnly
+        val index =
+            if (mayExpand) lazy(LazyThreadSafetyMode.NONE) { Computing.indexed(file, inputs) }
+            else lazyOf(through.indexed(file, inputs) ?: return null)
 
         return At(file, element.textRange, inputs, holder, index, readsEnv, through)
     }
@@ -3349,23 +3354,33 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * attaches writes for it, else as every source reads it.
      */
     @RequiresReadLock
-    override fun located(use: Use, found: Found): List<Found> = atAttachedSource(use, found) ?: super.located(use, found)
+    override fun located(use: Use, found: Found, place: Location): List<Found> =
+        atAttachedSource(use, found) ?: super.located(use, found, place)
 
     /**
-     * Each `defimpl` [Implementation.processProtocols] pairs with [protocol]. A `defimpl` may name its protocol through
-     * a nesting or an alias, so every indexed one is read.
+     * Each `defimpl` [Implementation.processProtocols] pairs with [protocol], of those whose text settles its name, those
+     * whose text settles none, and those that write it, as one in a file nothing expands is paired by what it writes.
      */
     @RequiresReadLock
     override fun implementations(protocol: PsiElement, consumer: Processor<in PsiElement>) {
         val project = protocol.project
 
-        StubIndex.getInstance().getAllKeys(ImplementedProtocolName.KEY, project).all { key ->
+        val names = when (protocol) {
+            is BeamModule -> setOfNotNull(indexName(protocol))
+            is Call -> (protocol as? StubBased<*>)?.canonicalNameSet().orEmpty() + setOfNotNull(CanonicallyNamedImpl.identityOrName(protocol))
+            else -> emptySet()
+        }
+        val keys = names.map { SETTLED_PROTOCOL_NAME to it } + (SETTLED_PROTOCOL_NAME to NO_SETTLED_PROTOCOL) +
+            names.map { ImplementedProtocolName.KEY to it }
+        val seen = HashSet<PsiElement>()
+
+        keys.all { (index, name) ->
             ProgressManager.checkCanceled()
 
-            implementationsNamed(project, key) { defimpl ->
+            implementationsNamed(project, index, name) { defimpl ->
                 ProgressManager.checkCanceled()
 
-                defimpl !is Call || !implements(defimpl, protocol) || consumer.process(defimpl)
+                defimpl !is Call || !seen.add(defimpl) || !implements(defimpl, protocol) || consumer.process(defimpl)
             }
         }
     }
@@ -3807,22 +3822,22 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /** Only what is held, and only mirrors already built; the rest is warmed by [ExpanderWarmUp] for the ask after. */
-    private object HeldOnly : Reads {
+    private class HeldOnly(private val askedIn: VirtualFile?) : Reads {
         override fun locate(asker: ElixirFile, atom: String, inputs: ProjectModules.Inputs): ProjectModules.Located? =
-            ExpanderWarmUp.getInstance(asker.project).locateHeld(asker, atom, inputs)
+            ExpanderWarmUp.getInstance(asker.project).locateHeld(asker, atom, inputs, askedIn)
 
         override fun locateEach(
             asker: ElixirFile,
             several: ProjectModules.Located.Several,
             atom: String,
             inputs: ProjectModules.Inputs,
-        ): List<ProjectModules.Located?> = ExpanderWarmUp.getInstance(asker.project).locateEachHeld(asker, several, atom, inputs)
+        ): List<ProjectModules.Located?> = ExpanderWarmUp.getInstance(asker.project).locateEachHeld(asker, several, atom, inputs, askedIn)
 
         override fun mirror(project: Project, clause: CompiledClause): ElixirFile? =
             ExpanderWarmUp.getInstance(project).builtMirror(clause)
 
         override fun indexed(file: ElixirFile, inputs: ProjectModules.Inputs): ProjectModules.Indexed? =
-            ExpanderWarmUp.getInstance(file.project).indexedHeld(file, inputs)
+            ExpanderWarmUp.getInstance(file.project).indexedHeld(file, inputs, askedIn)
 
         // Read from there, a link would expand the module it names while the user waits.
         override fun linkedFrom(link: Use.Link): PsiElement? = null
@@ -3848,5 +3863,5 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
      * [ExpanderWarmUp]'s warm-up, so the ask after it finds it. The use's own file is expanded as the computing value
      * expands it.
      */
-    object Navigation : ExpanderSource(HeldOnly)
+    object Navigation : ExpanderSource(HeldOnly(askedIn = null))
 }

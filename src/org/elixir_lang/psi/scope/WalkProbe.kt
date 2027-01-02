@@ -42,6 +42,9 @@ object WalkProbe {
 
         /** Runs of a module's implicit `import Kernel` and `import Kernel.SpecialForms`. */
         IMPLICIT_IMPORTS,
+
+        /** Runs of the variable walk for a name. */
+        VARIABLE_WALK,
     }
 
     enum class CancelPoint {

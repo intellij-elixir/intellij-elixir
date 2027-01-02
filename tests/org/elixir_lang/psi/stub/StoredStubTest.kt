@@ -12,6 +12,7 @@ import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.language_level.atLanguageLevel
 import org.elixir_lang.lowering.AtomName
+import org.elixir_lang.psi.Definition
 import org.elixir_lang.psi.Module
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.CanonicallyNamed
@@ -22,20 +23,20 @@ import org.elixir_lang.psi.stub.type.File
 class StoredStubTest : PlatformTestCase() {
     fun testDefimplWithFor() = assertStored(
         "defimpl P, for: X do\nend\n",
-        "IMPLEMENTATION P.X Kernel.defimpl/3 do [P.X] P",
+        "IMPLEMENTATION P.X Kernel.defimpl/3 do [P.X] P settled P",
     )
 
     /** An alias names the protocol, so the implementation and a module in it are stored under Elixir's names. */
     fun testDefimplOfAnAliasedProtocolStoresElixirsNames() = assertStored(
         "alias X.P\n\ndefimpl P, for: T do\n  defmodule Child do\n  end\nend\n",
-        "IMPLEMENTATION X.P.T Kernel.defimpl/3 do [X.P.T] P",
+        "IMPLEMENTATION X.P.T Kernel.defimpl/3 do [X.P.T] P settled X.P",
         "MODULE Child Kernel.defmodule/2 do [X.P.T.Child] -",
     )
 
     /** An alias names the protocol, so each module of a `for:` list is stored under Elixir's name. */
     fun testDefimplOfAnAliasedProtocolForAListStoresElixirsNames() = assertStored(
         "alias X.P\n\ndefimpl P, for: [A, B] do\nend\n",
-        "IMPLEMENTATION ? Kernel.defimpl/3 do [X.P.A, X.P.B] P",
+        "IMPLEMENTATION ? Kernel.defimpl/3 do [X.P.A, X.P.B] P settled X.P",
     )
 
     /** A `use` may store any alias, but under the aliases written there the implementation is still Elixir's `X.P.T`. */
@@ -43,13 +44,13 @@ class StoredStubTest : PlatformTestCase() {
         "defmodule S do\n  alias X.P\n  use GenServer\n\n  defimpl P, for: T do\n  end\nend\n",
         "MODULE S Kernel.defmodule/2 do [S] -",
         "- use Kernel.use/1 - [] -",
-        "IMPLEMENTATION X.P.T Kernel.defimpl/3 do [X.P.T] P",
+        "IMPLEMENTATION X.P.T Kernel.defimpl/3 do [X.P.T] P settled ?",
     )
 
     /** Until 1.18.3 `Module.concat/2` drops a `nil`, so `for: nil` names the protocol's own module. */
     fun testDefimplForNilBefore1183StoresTheProtocol() {
         atLanguageLevel(project, "1.15.0") {
-            assertStored("defimpl P, for: nil do\nend\n", "IMPLEMENTATION P Kernel.defimpl/3 do [P] P")
+            assertStored("defimpl P, for: nil do\nend\n", "IMPLEMENTATION P Kernel.defimpl/3 do [P] P settled P")
         }
     }
 
@@ -58,7 +59,7 @@ class StoredStubTest : PlatformTestCase() {
         atLanguageLevel(project, "1.19.0") {
             assertStored(
                 "defimpl P, for: [:\".String\", X] do\nend\n",
-                "IMPLEMENTATION ? Kernel.defimpl/3 do [:Elixir.P..String, P.X] P",
+                "IMPLEMENTATION ? Kernel.defimpl/3 do [:Elixir.P..String, P.X] P settled P",
             )
         }
     }
@@ -66,7 +67,7 @@ class StoredStubTest : PlatformTestCase() {
     /** Until 1.18.3 `Module.concat/2` names each module of a `for:` list, and drops an atom's leading `.`. */
     fun testDefimplForAListWithADottedAtomBefore1183DropsTheDot() {
         atLanguageLevel(project, "1.15.0") {
-            assertStored("defimpl P, for: [:\".String\", X] do\nend\n", "IMPLEMENTATION ? Kernel.defimpl/3 do [P.String, P.X] P")
+            assertStored("defimpl P, for: [:\".String\", X] do\nend\n", "IMPLEMENTATION ? Kernel.defimpl/3 do [P.String, P.X] P settled P")
         }
     }
 
@@ -75,7 +76,7 @@ class StoredStubTest : PlatformTestCase() {
         atLanguageLevel(project, "1.19.0") {
             assertStored(
                 "defimpl P, for: :\".String\" do\nend\n",
-                "IMPLEMENTATION :Elixir.P..String Kernel.defimpl/3 do [:Elixir.P..String] P",
+                "IMPLEMENTATION :Elixir.P..String Kernel.defimpl/3 do [:Elixir.P..String] P settled P",
             )
         }
     }
@@ -83,157 +84,157 @@ class StoredStubTest : PlatformTestCase() {
     /** From 1.18.3 `Protocol.__concat__/2` keeps a `nil`. */
     fun testDefimplForNilFrom1183StoresPNil() {
         atLanguageLevel(project, "1.19.0") {
-            assertStored("defimpl P, for: nil do\nend\n", "IMPLEMENTATION :Elixir.P.nil Kernel.defimpl/3 do [:Elixir.P.nil] P")
+            assertStored("defimpl P, for: nil do\nend\n", "IMPLEMENTATION :Elixir.P.nil Kernel.defimpl/3 do [:Elixir.P.nil] P settled P")
         }
     }
 
     fun testDefimplWithForList() = assertStored(
         "defimpl P, for: [X, Y] do\nend\n",
-        "IMPLEMENTATION ? Kernel.defimpl/3 do [P.X, P.Y] P",
+        "IMPLEMENTATION ? Kernel.defimpl/3 do [P.X, P.Y] P settled P",
     )
 
     fun testDefimplWithParenthesesAndForList() = assertStored(
         "defimpl(P, for: [X, Y]) do\nend\n",
-        "IMPLEMENTATION ? Kernel.defimpl/3 do [P.X, P.Y] P",
+        "IMPLEMENTATION ? Kernel.defimpl/3 do [P.X, P.Y] P settled P",
     )
 
     fun testDefimplWithForInAModule() = assertStored(
         "defmodule Outer do\n  defimpl P, for: X do\n  end\nend\n",
         "MODULE Outer Kernel.defmodule/2 do [Outer] -",
-        "IMPLEMENTATION P.X Kernel.defimpl/3 do [P.X] P",
+        "IMPLEMENTATION P.X Kernel.defimpl/3 do [P.X] P settled P",
     )
 
     fun testModuleOfModuleAliasInADefimplInAModule() = assertStored(
         "defmodule Outer do\n  defimpl P, for: X do\n    defmodule __MODULE__.Y do\n    end\n  end\nend\n",
         "MODULE Outer Kernel.defmodule/2 do [Outer] -",
-        "IMPLEMENTATION P.X Kernel.defimpl/3 do [P.X] P",
+        "IMPLEMENTATION P.X Kernel.defimpl/3 do [P.X] P settled P",
         "MODULE __MODULE__.Y Kernel.defmodule/2 do [P.X.Y] -",
     )
 
     fun testModuleOfModuleAliasInADefimplForAListWithModule() = assertStored(
         "defmodule Outer do\n  defimpl P, for: [__MODULE__, Y] do\n    defmodule __MODULE__.Z do\n    end\n  end\nend\n",
         "MODULE Outer Kernel.defmodule/2 do [Outer] -",
-        "IMPLEMENTATION ? Kernel.defimpl/3 do [P.Outer, P.Y] P",
+        "IMPLEMENTATION ? Kernel.defimpl/3 do [P.Outer, P.Y] P settled P",
         "MODULE __MODULE__.Z Kernel.defmodule/2 do [P.Outer.Z, P.Y.Z] -",
     )
 
     /** `__MODULE__` is `P.A`, then `P.B`, so the `defmodule` defines `P.A.X` and `P.B.X`. */
     fun testModuleOfModuleAliasInADefimplForAList() = assertStored(
         "defimpl P, for: [A, B] do\n  defmodule __MODULE__.X do\n  end\nend\n",
-        "IMPLEMENTATION ? Kernel.defimpl/3 do [P.A, P.B] P",
+        "IMPLEMENTATION ? Kernel.defimpl/3 do [P.A, P.B] P settled P",
         "MODULE __MODULE__.X Kernel.defmodule/2 do [P.A.X, P.B.X] -",
     )
 
     fun testModuleOfModuleAliasInADefimplForModuleAtTopLevel() = assertStored(
         "defimpl P, for: __MODULE__ do\n  defmodule __MODULE__.Z do\n  end\nend\n",
-        "IMPLEMENTATION ? Kernel.defimpl/3 do [P.?] P",
+        "IMPLEMENTATION ? Kernel.defimpl/3 do [P.?] P settled P",
         "MODULE __MODULE__.Z Kernel.defmodule/2 do [P.?.Z] -",
     )
 
     fun testModuleOfModuleAliasInADefimplForAnEmptyList() = assertStored(
         "defimpl P, for: [] do\n  defmodule __MODULE__.Z do\n  end\nend\n",
-        "IMPLEMENTATION ? Kernel.defimpl/3 do [P.?] P",
+        "IMPLEMENTATION ? Kernel.defimpl/3 do [P.?] P settled P",
         "MODULE __MODULE__.Z Kernel.defmodule/2 do [] -",
     )
 
     /** `__MODULE__` is `P.A`, then `P.B`, so the inner `defimpl` implements `Q` for each. */
     fun testDefimplForModuleInADefimplForAList() = assertStored(
         "defimpl P, for: [A, B] do\n  defimpl Q, for: __MODULE__ do\n  end\nend\n",
-        "IMPLEMENTATION ? Kernel.defimpl/3 do [P.A, P.B] P",
-        "IMPLEMENTATION ? Kernel.defimpl/3 do [Q.P.A, Q.P.B] Q",
+        "IMPLEMENTATION ? Kernel.defimpl/3 do [P.A, P.B] P settled P",
+        "IMPLEMENTATION ? Kernel.defimpl/3 do [Q.P.A, Q.P.B] Q settled ?",
     )
 
     fun testDefimplWithForListInAModule() = assertStored(
         "defmodule Outer do\n  defimpl P, for: [X, Y] do\n  end\nend\n",
         "MODULE Outer Kernel.defmodule/2 do [Outer] -",
-        "IMPLEMENTATION ? Kernel.defimpl/3 do [P.X, P.Y] P",
+        "IMPLEMENTATION ? Kernel.defimpl/3 do [P.X, P.Y] P settled P",
     )
 
     /** `Module.concat(P, :foo)` is `:"Elixir.P.foo"`. */
     fun testDefimplForAnAtom() = assertStored(
         "defimpl P, for: :foo do\nend\n",
-        "IMPLEMENTATION :Elixir.P.foo Kernel.defimpl/3 do [:Elixir.P.foo] P",
+        "IMPLEMENTATION :Elixir.P.foo Kernel.defimpl/3 do [:Elixir.P.foo] P settled P",
     )
 
     fun testDefimplForAnElixirAtom() = assertStored(
         "defimpl P, for: :\"Elixir.String\" do\nend\n",
-        "IMPLEMENTATION P.String Kernel.defimpl/3 do [P.String] P",
+        "IMPLEMENTATION P.String Kernel.defimpl/3 do [P.String] P settled P",
     )
 
     /** In a `quote`, `__MODULE__` has no value, so neither has the implementation it names under `:foo`. */
     fun testDefimplOfAnAtomNamedProtocolInAQuote() = assertStored(
         "quote do\n  defimpl :foo do\n  end\nend\n",
-        "IMPLEMENTATION foo.? Kernel.defimpl/2 do [foo.?] :foo",
+        "IMPLEMENTATION foo.? Kernel.defimpl/2 do [foo.?] :foo settled ?",
     )
 
     /** A `for:` that is neither an alias nor an atom names a module with no value here. */
     fun testDefimplForAnUnquote() = assertStored(
         "defimpl P, for: unquote(m) do\nend\n",
-        "IMPLEMENTATION P.? Kernel.defimpl/3 do [P.?] P",
+        "IMPLEMENTATION P.? Kernel.defimpl/3 do [P.?] P settled P",
     )
 
     fun testDefimplForAVariable() = assertStored(
         "for m <- [Tuple, List] do\n  defimpl P, for: m do\n  end\nend\n",
-        "IMPLEMENTATION P.? Kernel.defimpl/3 do [P.?] P",
+        "IMPLEMENTATION P.? Kernel.defimpl/3 do [P.?] P settled P",
     )
 
     fun testDefimplForModuleInAnAtomNamedModule() = assertStored(
         "defmodule :bar do\n  defimpl P, for: __MODULE__ do\n  end\nend\n",
         "MODULE :bar Kernel.defmodule/2 do [:bar] -",
-        "IMPLEMENTATION :Elixir.P.bar Kernel.defimpl/3 do [:Elixir.P.bar] P",
+        "IMPLEMENTATION :Elixir.P.bar Kernel.defimpl/3 do [:Elixir.P.bar] P settled P",
     )
 
     fun testDefimplWithoutForInAnAtomNamedModule() = assertStored(
         "defmodule :bar do\n  defimpl P do\n  end\nend\n",
         "MODULE :bar Kernel.defmodule/2 do [:bar] -",
-        "IMPLEMENTATION :Elixir.P.bar Kernel.defimpl/2 do [:Elixir.P.bar] P",
+        "IMPLEMENTATION :Elixir.P.bar Kernel.defimpl/2 do [:Elixir.P.bar] P settled P",
     )
 
     fun testDefimplWithoutForAtTopLevel() = assertStored(
         "defimpl P do\nend\n",
-        "IMPLEMENTATION ? Kernel.defimpl/2 do [P.?] P",
+        "IMPLEMENTATION ? Kernel.defimpl/2 do [P.?] P settled P",
     )
 
     fun testDefimplWithParenthesesAndWithoutForAtTopLevel() = assertStored(
         "defimpl(P) do\nend\n",
-        "IMPLEMENTATION ? Kernel.defimpl/2 do [P.?] P",
+        "IMPLEMENTATION ? Kernel.defimpl/2 do [P.?] P settled P",
     )
 
     fun testDefimplWithoutForInAModule() = assertStored(
         "defmodule Outer do\n  defimpl P do\n  end\nend\n",
         "MODULE Outer Kernel.defmodule/2 do [Outer] -",
-        "IMPLEMENTATION P.Outer Kernel.defimpl/2 do [P.Outer] P",
+        "IMPLEMENTATION P.Outer Kernel.defimpl/2 do [P.Outer] P settled P",
     )
 
     fun testDefimplWithoutForInANestedModule() = assertStored(
         "defmodule Outer do\n  defmodule Inner do\n    defimpl P do\n    end\n  end\nend\n",
         "MODULE Outer Kernel.defmodule/2 do [Outer] -",
         "MODULE Inner Kernel.defmodule/2 do [Outer.Inner] -",
-        "IMPLEMENTATION P.Outer.Inner Kernel.defimpl/2 do [P.Outer.Inner] P",
+        "IMPLEMENTATION P.Outer.Inner Kernel.defimpl/2 do [P.Outer.Inner] P settled P",
     )
 
     fun testDefimplForModuleInAModule() = assertStored(
         "defmodule Outer do\n  defimpl P, for: __MODULE__ do\n  end\nend\n",
         "MODULE Outer Kernel.defmodule/2 do [Outer] -",
-        "IMPLEMENTATION P.Outer Kernel.defimpl/3 do [P.Outer] P",
+        "IMPLEMENTATION P.Outer Kernel.defimpl/3 do [P.Outer] P settled P",
     )
 
     fun testDefimplOfModuleAliasAtTopLevel() = assertStored(
         "defimpl __MODULE__.Q, for: X do\nend\n",
-        "IMPLEMENTATION Q.X Kernel.defimpl/3 do [Q.X] Q",
+        "IMPLEMENTATION Q.X Kernel.defimpl/3 do [Q.X] Q settled ?",
     )
 
     fun testDefimplOfModuleAliasInAModule() = assertStored(
         "defmodule Outer do\n  defimpl __MODULE__.Q, for: X do\n  end\nend\n",
         "MODULE Outer Kernel.defmodule/2 do [Outer] -",
-        "IMPLEMENTATION Outer.Q.X Kernel.defimpl/3 do [Outer.Q.X] Outer.Q",
+        "IMPLEMENTATION Outer.Q.X Kernel.defimpl/3 do [Outer.Q.X] Outer.Q settled Outer.Q",
     )
 
     fun testDefimplOfModuleAliasInANestedModule() = assertStored(
         "defmodule Outer do\n  defmodule Inner do\n    defimpl __MODULE__.Q, for: X do\n    end\n  end\nend\n",
         "MODULE Outer Kernel.defmodule/2 do [Outer] -",
         "MODULE Inner Kernel.defmodule/2 do [Outer.Inner] -",
-        "IMPLEMENTATION Outer.Inner.Q.X Kernel.defimpl/3 do [Outer.Inner.Q.X] Outer.Inner.Q",
+        "IMPLEMENTATION Outer.Inner.Q.X Kernel.defimpl/3 do [Outer.Inner.Q.X] Outer.Inner.Q settled Outer.Inner.Q",
     )
 
     fun testDefimplOfModuleAliasInAQuote() = assertStored(
@@ -247,7 +248,7 @@ class StoredStubTest : PlatformTestCase() {
             "end\n",
         "MODULE U Kernel.defmodule/2 do [U] -",
         "PUBLIC_MACRO __using__ Kernel.defmacro/2 do [__using__] -",
-        "IMPLEMENTATION ?.Q.X Kernel.defimpl/3 do [?.Q.X] ?.Q",
+        "IMPLEMENTATION ?.Q.X Kernel.defimpl/3 do [?.Q.X] ?.Q settled ?",
     )
 
     fun testModuleInAQuote() = assertStored(
@@ -483,7 +484,7 @@ class StoredStubTest : PlatformTestCase() {
 
     fun testModuleInADefimplForAList() = assertStored(
         "defimpl P, for: [X, Y] do\n  defmodule Foo do\n  end\nend\n",
-        "IMPLEMENTATION ? Kernel.defimpl/3 do [P.X, P.Y] P",
+        "IMPLEMENTATION ? Kernel.defimpl/3 do [P.X, P.Y] P settled P",
         "MODULE Foo Kernel.defmodule/2 do [P.X.Foo, P.Y.Foo] -",
     )
 
@@ -907,17 +908,17 @@ class StoredStubTest : PlatformTestCase() {
 
     fun testDefimplForAnElixirPrefixedAlias() = assertStored(
         "defimpl P, for: Elixir.Integer do\nend\n",
-        "IMPLEMENTATION P.Integer Kernel.defimpl/3 do [P.Integer] P",
+        "IMPLEMENTATION P.Integer Kernel.defimpl/3 do [P.Integer] P settled P",
     )
 
     fun testDefimplOfAProtocolWithAnElixirSegment() = assertStored(
         "defimpl Foo.Elixir.Bar, for: X do\nend\n",
-        "IMPLEMENTATION Foo.Elixir.Bar.X Kernel.defimpl/3 do [Foo.Elixir.Bar.X] Foo.Elixir.Bar",
+        "IMPLEMENTATION Foo.Elixir.Bar.X Kernel.defimpl/3 do [Foo.Elixir.Bar.X] Foo.Elixir.Bar settled Foo.Elixir.Bar",
     )
 
     fun testDefimplOfAnElixirPrefixedAtomProtocol() = assertStored(
         "defimpl :\"Elixir.Outer.P\", for: BitString do\nend\n",
-        "IMPLEMENTATION Outer.P.BitString Kernel.defimpl/3 do [Outer.P.BitString] Outer.P",
+        "IMPLEMENTATION Outer.P.BitString Kernel.defimpl/3 do [Outer.P.BitString] Outer.P settled Outer.P",
     )
 
     fun testDefinitionsNamedByUnquotedAtoms() = assertStored(
@@ -1035,7 +1036,7 @@ class StoredStubTest : PlatformTestCase() {
 
     fun testDefimplWithoutForKeepsItsProtocolKey() = assertKeys(
         "defimpl P do\nend\n",
-        "IMPLEMENTATION ? [elixir.implemented_protocol.name:P]",
+        "IMPLEMENTATION ? [elixir.implemented_protocol.name:P, elixir.settled_protocol.name:P]",
     )
 
     fun testModuleNamedByTheNoValueSpellingKeepsItsKey() = assertKeys(
@@ -1284,9 +1285,16 @@ class StoredStubTest : PlatformTestCase() {
             if (stubbic.hasDoBlockOrKeyword()) "do" else "-",
             stubbic.canonicalNameSet().sorted().joinToString(", ", "[", "]"),
             stubbic.implementedProtocolName ?: "-",
-        ).joinToString(" ")
+            if (stubbic.definition == Definition.IMPLEMENTATION) "settled ${settledProtocolKeys(stubbic)}" else "",
+        ).joinToString(" ").trimEnd()
+
+    /** The module, or the `?` for none, a `defimpl` is indexed under as its file's text settles its protocol. */
+    private fun settledProtocolKeys(stubbic: Stubbic): String =
+        occurrences(stubbic as StubElement<*>).removeSurrounding("[", "]").split(", ")
+            .filter { it.startsWith(SETTLED_PROTOCOL) }.joinToString { it.removePrefix(SETTLED_PROTOCOL) }
 
     private companion object {
+        const val SETTLED_PROTOCOL = "elixir.settled_protocol.name:"
         const val DECOMPOSED = "cafe\u0301"
         const val PRECOMPOSED = "caf\u00e9"
         const val UNQUOTED_MODULE_ALIAS_IN_A_QUOTE =

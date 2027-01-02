@@ -54,11 +54,11 @@ enum class Feature {
             INLAY_HINTS -> false
         }
 
-    /** Whether the feature reads a definition where it is written, so a `.beam`'s is read at its clauses ([CandidateSource.located]). */
-    val readsLocation: Boolean
+    /** Where the feature reads a definition ([CandidateSource.located]). */
+    val readsLocation: Location
         get() = when (this) {
             SYMBOL_REFERENCES,
-            DOCUMENTATION -> true
+            DOCUMENTATION -> Location.DECOMPILED
             IMPLEMENTATIONS,
             PARAMETER_INFO,
             HIGHLIGHTING,
@@ -69,8 +69,20 @@ enum class Feature {
             STRUCTURE_VIEW,
             EX_UNIT_TESTS,
             BEHAVIOURS,
-            INLAY_HINTS -> false
+            INLAY_HINTS -> Location.NONE
         }
+}
+
+/** How far a definition is read where it is written. */
+enum class Location {
+    /** Not at all: it is read as the source gives it. */
+    NONE,
+
+    /** In source, a library's attached source included; a `.beam`'s with none stays the compiled definition. */
+    SOURCE,
+
+    /** In source or, for a `.beam`'s with none, at the clauses its decompiled text writes. */
+    DECOMPILED
 }
 
 /** Set to [EXPANDER] only by the test harness, to put [ExpanderSource] behind every feature. */

@@ -15,7 +15,6 @@ import com.intellij.psi.PsiNameIdentifierOwner
 import com.intellij.psi.search.SearchScope
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
-import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.expander.isSpecialFormName
@@ -34,13 +33,13 @@ import org.elixir_lang.psi.UnqualifiedBracketOperation
 import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
 import org.elixir_lang.psi.__module__.CompiledBy
 import org.elixir_lang.psi.__module__.compiledBy
+import org.elixir_lang.psi.__module__.enclosingQuote
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.expanderAnswers
 import org.elixir_lang.psi.impl.PsiNamedElementImpl
 import org.elixir_lang.psi.impl.declarations.UseScopeImpl
 import org.elixir_lang.psi.isCalled
 import org.elixir_lang.psi.isModuleAttributeNameElement
-import org.elixir_lang.psi.call.name.Function
-import org.elixir_lang.psi.call.name.Module
 import org.elixir_lang.psi.scope.ancestorTypeSpec
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.psi.scope.variable.BindingPattern
@@ -92,11 +91,13 @@ class VariableSymbol(
         NavigationRequest.sourceNavigationRequest(file, range)
 
     /**
-     * The scope every usage lies in, or `null` when there is no such local scope: a declaration inside `quote` is
-     * read wherever the quote is expanded, so its usages are found by the word search alone.
+     * The scope every usage lies in, or `null` when there is no such local scope: a declaration a `quote` holds, or its
+     * `bind_quoted:` makes, is read wherever the quote is expanded, so its usages are found by the word search alone.
      */
     override val maximalSearchScope: SearchScope?
-        @RequiresReadLock get() = chainRootDeclaration()?.takeUnless { isQuoted(it) }?.let { UseScopeImpl.get(it) }
+        @RequiresReadLock get() = chainRootDeclaration()
+            ?.takeUnless { QuoteMacro.isBindQuotedKey(it) || enclosingQuote(it) != null }
+            ?.let { UseScopeImpl.get(it) }
 
     /** The declaration this symbol stands on, or `null` when it stands on a read. */
     @RequiresReadLock
@@ -158,11 +159,9 @@ class VariableSymbol(
         @RequiresReadLock
         private fun chainRootOf(declaration: PsiElement): PsiElement =
             CachedValuesManager.getCachedValue(declaration) {
+                val until = expanderAnswers(declaration)
                 val name = variableName(declaration)
-                CachedValueProvider.Result.create(
-                    if (name == null) declaration else followChain(declaration, name),
-                    PsiModificationTracker.MODIFICATION_COUNT
-                )
+                CachedValueProvider.Result.create(if (name == null) declaration else followChain(declaration, name), until)
             }
 
         @RequiresReadLock
@@ -206,12 +205,6 @@ class VariableSymbol(
         /** Whether [element] is what may be bound: a name alone, the one in a struct's braces, or a key of `bind_quoted:`. */
         private fun bindable(element: PsiElement): Boolean =
             element is UnqualifiedNoArgumentsCall<*> || element is ElixirVariable || QuoteMacro.isBindQuotedKey(element)
-
-        /** Whether [element] sits inside a `quote`, whose bindings are read wherever the quote is expanded. */
-        private fun isQuoted(element: PsiElement): Boolean =
-            generateSequence(element.parent) { it.parent }
-                .filterIsInstance<Call>()
-                .any { it.isCalling(Module.KERNEL, Function.QUOTE) }
 
         @RequiresReadLock
         fun fromDeclaration(element: PsiElement): VariableSymbol? {

@@ -1,7 +1,9 @@
 package org.elixir_lang.declaration
 
+import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.psi.ResolveState
 import com.intellij.psi.util.PsiTreeUtil
+import com.intellij.psi.util.parentsOfType
 import org.elixir_lang.expander.ExpanderSourceRows.lineOf
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.qualification.Qualified
@@ -215,6 +217,48 @@ class CandidateSourceTest : ExpanderSettingTestCase() {
                 }
             }
         )
+    }
+
+    /**
+     * `Left.unquote(name)()` calls any function of `Left` where the nearest `quote`, definition, typespec or call body
+     * round it unquotes, and `unquote/1` where that leaves it alone.
+     */
+    fun testAQualifiedUnquoteIsReadByWhatHoldsIt() {
+        configure("unquote_arity.ex")
+
+        assertEquals(
+            unquotedIn("Unquoting").joinToString("\n") { "$it any function" } + "\n" +
+                unquotedIn("LeftAlone").joinToString("\n") { "$it unquote/1" },
+            (unquotedIn("Unquoting") + unquotedIn("LeftAlone")).joinToString("\n") { "$it ${calls(it)}" }
+        )
+    }
+
+    fun testAQualifiedUnquoteKeepsItsReading() {
+        configure("unquote_arity.ex")
+
+        assertEquals(
+            unquotedIn("StillUnquoting").joinToString("\n") { "$it any function" } + "\n" +
+                unquotedIn("StillLeftAlone").joinToString("\n") { "$it unquote/1" },
+            (unquotedIn("StillUnquoting") + unquotedIn("StillLeftAlone")).joinToString("\n") { "$it ${calls(it)}" }
+        )
+    }
+
+    /** The name each `Arities.unquote(name)()` in [module] unquotes. */
+    private fun unquotedIn(module: String): List<String> =
+        Regex("""Arities\.unquote\((\w+)\)\(\)""")
+            .findAll(myFixture.file.text.substringAfter("defmodule $module do\n").substringBefore("\nend\n"))
+            .map { it.groupValues[1] }.toList().also { assertTrue("$module unquotes", it.isNotEmpty()) }
+
+    /** What `Arities.unquote([name])()` calls: its candidates are `Arities`' functions of no argument, or none. */
+    private fun calls(name: String): String {
+        val text = "Arities.unquote($name)()"
+        val offset = myFixture.file.text.indexOf(text)
+        val call = InjectedLanguageManager.getInstance(project).findInjectedElementAt(myFixture.file, offset)
+            ?.parentsOfType<Call>()?.last { it.text == text }
+            ?: call(text)
+        val found = sourceFor(Feature.SYMBOL_REFERENCES).candidates(Use.of(call)!!, false).map(::describe)
+
+        return if (found == listOf("2 zero=OPAQUE")) "any function" else if (found.isEmpty()) "unquote/1" else "$found"
     }
 
     /** Each `defdelegate` head a nameless use crosses must take the arity reaching it, and passes on its largest. */

@@ -1552,8 +1552,7 @@ internal object ElixirUsageQueries {
         override fun map(leaf: PsiElement, offsetInLeaf: Int): Collection<PsiUsage> {
             val symbol = symbolPointer.dereference() ?: return emptyList()
             val symbolChainRoot = symbol.chainRootSymbol() ?: return emptyList()
-            // the search gives the names of the variable's own fragment as Elixir too
-            val name = embeddedElixir(leaf, offsetInLeaf)?.takeIf { it.containingFile != symbolChainRoot.file } ?: leaf
+            val name = embeddedElixir(leaf, offsetInLeaf) ?: leaf
             for (candidate in generateSequence(name) { it.parent }.takeWhile { it !is PsiFile }) {
                 ProgressManager.checkCanceled()
                 if (VariableSymbol.variableName(candidate) != symbol.name || !VariableSymbol.isOccurrence(candidate)) continue

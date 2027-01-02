@@ -5,6 +5,7 @@ import com.intellij.psi.search.LocalSearchScope
 import com.intellij.psi.search.PsiSearchScopeUtil
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.PlatformTestCase
+import org.elixir_lang.psi.ElixirKeywordKey
 import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
 
 /**
@@ -43,6 +44,41 @@ class VariableChainRootTest : PlatformTestCase() {
         assertHolds(scope, "x = 1")
     }
 
+    /** What an `unquote` holds runs in the function that builds the `quote`. */
+    fun testAVariableInAnUnquoteHasItsFunctionsScope() {
+        val scope = maximalSearchScope(
+            "defmodule M do\n  defmacro f(xs) do\n    quote do\n      unquote(Enum.map(xs, fn <caret>x -> {x} end))\n" +
+                "    end\n  end\nend\n"
+        )
+
+        assertHolds(scope, "{x}")
+    }
+
+    /** A `quote`'s options run in the function that builds it. */
+    fun testAVariableInAQuotesOptionHasItsFunctionsScope() {
+        val scope = maximalSearchScope(
+            "defmodule M do\n  defmacro f(xs) do\n    quote bind_quoted: [ys: Enum.map(xs, fn <caret>x -> {x} end)] do\n      ys\n" +
+                "    end\n  end\nend\n"
+        )
+
+        assertHolds(scope, "{x}")
+    }
+
+    /** What a `quote` holds, and what its `bind_quoted:` binds, is read wherever the `quote` is expanded. */
+    fun testAVariableAQuoteBindsHasNoScopeOfItsOwn() {
+        myFixture.configureByText(
+            "chain.ex",
+            "defmodule M do\n  defmacro f(v) do\n    quote bind_quoted: [key: v] do\n      held = key\n    end\n  end\nend\n"
+        )
+        val held = PsiTreeUtil.findChildrenOfType(myFixture.file, UnqualifiedNoArgumentsCall::class.java).single { it.text == "held" }
+        val key = PsiTreeUtil.findChildrenOfType(myFixture.file, ElixirKeywordKey::class.java).single { it.text == "key" }
+
+        assertEquals(
+            listOf("held" to null, "key" to null),
+            listOf(held, key).map { it.text to VariableSymbol.fromDeclaration(it)!!.maximalSearchScope }
+        )
+    }
+
     private fun maximalSearchScope(text: String): LocalSearchScope {
         myFixture.configureByText("chain.ex", text)
         val declaration = PsiTreeUtil.getParentOfType(
@@ -52,7 +88,10 @@ class VariableChainRootTest : PlatformTestCase() {
         val symbol = VariableSymbol.fromDeclaration(declaration)
         assertNotNull("caret is not on a declaration", symbol)
 
-        return symbol!!.maximalSearchScope as LocalSearchScope
+        return symbol!!.maximalSearchScope.let { scope ->
+            assertTrue("the variable has no local scope: $scope", scope is LocalSearchScope)
+            scope as LocalSearchScope
+        }
     }
 
     private fun assertHolds(scope: LocalSearchScope, text: String) =

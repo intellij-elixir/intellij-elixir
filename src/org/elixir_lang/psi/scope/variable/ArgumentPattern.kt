@@ -4,7 +4,6 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
-import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.ecto.Query
@@ -20,6 +19,7 @@ import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module
 import org.elixir_lang.psi.ex_unit.Assertions
 import org.elixir_lang.psi.ex_unit.Refutations
+import org.elixir_lang.psi.expanderAnswers
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
 import org.elixir_lang.psi.impl.call.CallImpl.hasDoBlockOrKeyword
 import org.elixir_lang.psi.impl.call.blockKeywordPairs
@@ -139,10 +139,11 @@ class ArgumentPattern private constructor(val pattern: PsiElement, private val c
             val name = VariableSymbol.variableName(element) ?: return false
 
             return CachedValuesManager.getCachedValue(element) {
+                val until = expanderAnswers(element)
                 val state = ResolveState.initial().put(ENTRANCE, call).putInitialVisitedElement(call)
                 val bound = MultiResolve.resolveInScope(name, false, call, state).any { it.isValidResult }
 
-                CachedValueProvider.Result.create(bound, PsiModificationTracker.MODIFICATION_COUNT)
+                CachedValueProvider.Result.create(bound, until)
             }
         }
 

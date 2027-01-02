@@ -19,7 +19,7 @@ import org.elixir_lang.psi.__module__.enclosingQuote
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.call.name.Module.KERNEL
-import org.elixir_lang.psi.contextTracker
+import org.elixir_lang.psi.expanderAnswers
 import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.maybeModularNameToModulars
@@ -37,7 +37,7 @@ internal data class MfaReferenceContext(
 /**
  * Whether an atom is a function name in a module, function and arguments position.
  *
- * [until] is set when the answer depends on another file, because a module lookup decided it: the [contextTracker] asked for
+ * [until] is set when the answer depends on another file, because a module lookup decided it: the [expanderAnswers] asked for
  * before the lookup.
  */
 internal data class MfaReferenceDecision(val context: MfaReferenceContext?, val until: Any? = null) {
@@ -90,7 +90,7 @@ private fun tupleContext(tuple: ElixirTuple, atomWrapper: PsiElement): MfaRefere
 
     val moduleElement = moduleElement(tupleChildren[0].stripAccessExpression()) ?: return NOT_MFA
 
-    val until = contextTracker(tuple)
+    val until = expanderAnswers(tuple)
     val namesModule = moduleElement
         .maybeModularNameToModulars(maxScope = tuple.containingFile, useCall = null, incompleteCode = false)
         .isNotEmpty()

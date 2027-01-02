@@ -5,6 +5,7 @@ import com.intellij.psi.stubs.StubElement;
 import com.intellij.psi.stubs.StubInputStream;
 import org.elixir_lang.psi.CallDefinitionClause;
 import org.elixir_lang.psi.ElixirMatchedQualifiedParenthesesCall;
+import org.elixir_lang.psi.Implementation;
 import org.elixir_lang.psi.impl.ElixirMatchedQualifiedParenthesesCallImpl;
 import org.elixir_lang.psi.call.SyntacticCall;
 import org.elixir_lang.psi.stub.call.Deserialized;
@@ -47,6 +48,7 @@ public class MatchedQualifiedParenthesesCall extends Stub<org.elixir_lang.psi.st
                 call.resolvedFinalArity(),
                 call.hasDoBlockOrKeyword(),
                 CallDefinitionClause.isWrittenHead(call),
+                Implementation.settledProtocol(call),
                 StringUtil.notNullize(call.name(), "?"),
                 canonicalNameSet(call, nameable),
                 call.implementedProtocolName(),

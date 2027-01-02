@@ -416,7 +416,7 @@ class SourceOfCompiledHeavyTest : LegSdkFixtureTestCase() {
     /** The expander's candidates for [use], where each is written. */
     private fun located(use: Use): String =
         ExpanderSourceRows.render(
-            read { ExpanderSource.candidates(use, false).flatMap { ExpanderSource.located(use, it) } }
+            read { ExpanderSource.candidates(use, false).flatMap { ExpanderSource.located(use, it, Location.DECOMPILED) } }
         )
 
     /** A source edited to define the module once answers from its heads, though the names its files define are unchanged. */

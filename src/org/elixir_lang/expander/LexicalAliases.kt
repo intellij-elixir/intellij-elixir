@@ -3,18 +3,32 @@ package org.elixir_lang.expander
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.util.Ref
 import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiFile
+import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.util.parents
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Module
 import org.elixir_lang.declaration.MacroKey
+import org.elixir_lang.declaration.MacroRole
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.lowering.ElementLowering
 import org.elixir_lang.lowering.ElixirAst
 import org.elixir_lang.psi.Alias
+import org.elixir_lang.psi.Arguments
+import org.elixir_lang.psi.ElixirAccessExpression
+import org.elixir_lang.psi.ElixirBlockItem
+import org.elixir_lang.psi.ElixirBlockList
+import org.elixir_lang.psi.ElixirDoBlock
+import org.elixir_lang.psi.ElixirParentheticalStab
+import org.elixir_lang.psi.ElixirStab
+import org.elixir_lang.psi.ElixirStabBody
+import org.elixir_lang.psi.ElixirStabOperation
 import org.elixir_lang.psi.Implementation
 import org.elixir_lang.psi.QuoteMacro
 import org.elixir_lang.psi.QualifiedMultipleAliases
+import org.elixir_lang.psi.QuotableKeywordList
+import org.elixir_lang.psi.QuotableKeywordPair
 import org.elixir_lang.psi.Unquote
 import org.elixir_lang.psi.__module__.CompiledBy
 import org.elixir_lang.psi.__module__.compiledBy
@@ -91,6 +105,121 @@ internal object LexicalAliases {
         cached(call, IMPLEMENTATIONS, level) {
             Ref.create(implementations(call, at(call, level), level)?.map { it?.first })
         }.get()
+
+    /**
+     * The protocol the `defimpl` [call] implements, where the text of its file alone settles it. Elixir reaches a macro
+     * other than its own only through a `use`, `import` or `require` run before it, so where none is written before
+     * [call], [moduleNamedBy] has read every form that stores an alias there. That holds where [call] is a statement of
+     * the file, a `do` section or a `->` clause, each call around it takes it as code and none [hidesMacros], and
+     * every `alias`, `defmodule` and `defprotocol` written before it is an earlier statement of such a block around it.
+     *
+     * It is stricter than [moduleNamedBy] because a stub keeps it, and nothing after the stub corrects it. Without a stub it
+     * is kept as [cached] says.
+     */
+    @RequiresReadLock
+    fun protocolSettledBy(call: Call): String? {
+        val level = ElixirLanguageLevelResolver.languageLevelFor(call)
+
+        return cached(call, SETTLED_PROTOCOLS, level) {
+            val names = ModuleNames(level)
+            val isSettled = isInCode(call, names) && !mayAliasBefore(call, names)
+
+            Ref.create(if (isSettled) Implementation.protocolNameElement(call)?.let { moduleNamedBy(it, level) } else null)
+        }.get()
+    }
+
+    private val SETTLED_PROTOCOLS =
+        LevelCache<Ref<String?>>("org.elixir_lang.expander.LexicalAliases.protocolSettledBy")
+
+    /** Whether the code around [call] is statements, and calls that take them as code and hide no macro from them. */
+    @RequiresReadLock
+    private fun isInCode(call: Call, names: ModuleNames): Boolean {
+        var below: PsiElement = call
+
+        for (around in call.parents(false).takeWhile { it !is PsiFile }) {
+            ProgressManager.checkCanceled()
+
+            val isCode = when (around) {
+                is Call ->
+                    around.functionName().let { !hidesMacros(it) && !isDirectiveName(it) } &&
+                        macroCode(around, names).any { PsiTreeUtil.isAncestor(it, call, true) }
+                is ElixirStabOperation -> below is ElixirStabBody
+                is ElixirParentheticalStab -> (around.parent as? ElixirAccessExpression)?.parent is QuotableKeywordPair
+                is ElixirStab, is ElixirStabBody, is ElixirDoBlock, is ElixirBlockList, is ElixirBlockItem,
+                is ElixirAccessExpression, is QuotableKeywordPair, is QuotableKeywordList, is Arguments -> true
+                else -> false
+            }
+            if (!isCode) return false
+            below = around
+        }
+
+        return true
+    }
+
+    /**
+     * Whether something written before [call], or in the other arguments of a call around it, may alias its protocol in a
+     * way [moduleNamedBy] doesn't read.
+     */
+    @RequiresReadLock
+    private fun mayAliasBefore(call: Call, names: ModuleNames): Boolean {
+        var path: PsiElement = call
+
+        for (around in call.parents(false)) {
+            var before = true
+
+            for (child in around.children) {
+                if (child == path) {
+                    before = false
+                } else if (before || isOtherArgument(child, around, names)) {
+                    val statement = before && (around is PsiFile || around is ElixirStabBody)
+
+                    if (mayAlias(child, statement, true, emptyList(), names)) return true
+                }
+            }
+            if (around is PsiFile) break
+            path = around
+        }
+
+        return false
+    }
+
+    /** Whether [element], in [around], is in the arguments of the call nearest around it and not in the code it is given. */
+    @RequiresReadLock
+    private fun isOtherArgument(element: PsiElement, around: PsiElement, names: ModuleNames): Boolean =
+        around.parents(true).takeWhile { it !is PsiFile }.firstNotNullOfOrNull { it as? Call }
+            ?.let { call -> macroCode(call, names).none { PsiTreeUtil.isAncestor(it, element, false) } } == true
+
+    /**
+     * Whether something in [element], but for what is in [skipped], may alias a name after it in a way [moduleNamedBy]
+     * doesn't read. [statement] is whether [element] is one of a block around that name, and [closed] whether what a
+     * module's body stores ends with it, as it does but in code read elsewhere.
+     */
+    @RequiresReadLock
+    private fun mayAlias(
+        element: PsiElement,
+        statement: Boolean,
+        closed: Boolean,
+        skipped: List<PsiElement>,
+        names: ModuleNames,
+    ): Boolean {
+        ProgressManager.checkCanceled()
+        if (element in skipped) return false
+        val name = (element as? Call)?.functionName()
+
+        if (isDirectiveName(name) || !statement && isStoringName(name)) return true
+
+        val body = if (closed && isModuleDefiningName(name)) macroCode(element as Call, names) else skipped
+        val within = closed && !isReadElsewhere(name)
+
+        return element.children.any { mayAlias(it, false, within, body, names) }
+    }
+
+    /** Whether a call of a macro named [name] takes code read somewhere other than where it is written. */
+    private fun isReadElsewhere(name: String?): Boolean =
+        name != null && !isModuleDefiningName(name) && MacroRole.listed(name)?.block == MacroRole.Block.BOUNDARY
+
+    /** Whether the code a call named [name] takes may reach a macro no directive before it names. */
+    private fun hidesMacros(name: String?): Boolean = name == "defimpl" || isReadElsewhere(name)
 
     private val IMPLEMENTATIONS =
         LevelCache<Ref<List<String?>?>>("org.elixir_lang.expander.LexicalAliases.implementations")

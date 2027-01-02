@@ -23,6 +23,8 @@ internal object IgnoredLogs {
 
     private const val DUMB_TASK_START = "com.intellij.openapi.project.MergingQueueGuiExecutor.startBackgroundProcess"
 
+    private const val INJECTED_FOLDING = "com.intellij.codeInsight.folding.impl.InjectedCodeFoldingPass.doCollectInformation"
+
     private val IGNORED = listOf(
         // Headless tests have no look and feel to supply it.
         Ignored("#com.intellij.util.ui.StyleSheetUtil", Regex("^Missing global CSS sheet")),
@@ -110,6 +112,12 @@ internal object IgnoredLogs {
             "#com.intellij.openapi.project.DumbServiceImpl",
             Regex("^The task is already closed$"),
             frame = DUMB_TASK_START,
+        ),
+        // The platform's folding pass for injected code outlives the editor a test closes.
+        Ignored(
+            "#com.intellij.codeInsight.daemon.impl.PassExecutorService",
+            Regex("^Not valid; editor: disposed"),
+            frame = INJECTED_FOLDING,
         ),
     )
 

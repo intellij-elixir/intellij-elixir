@@ -25,7 +25,6 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiFileFactory
 import com.intellij.psi.PsiManager
 import com.intellij.psi.impl.PsiFileEx
-import com.intellij.psi.impl.PsiManagerEx
 import com.intellij.psi.impl.source.PsiFileImpl
 import com.intellij.testFramework.DumbModeTestUtils
 import com.intellij.testFramework.IndexingTestUtil
@@ -47,6 +46,7 @@ import org.elixir_lang.language_level.ElixirLanguageFeature.RESCUE_CALL_EXPANDED
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.mix.Project as MixProject
 import org.elixir_lang.psi.ElixirFile
+import org.elixir_lang.psi.loads
 import org.elixir_lang.sdk.SdkFixtures
 import java.io.File
 import java.math.BigInteger
@@ -3141,23 +3141,57 @@ class ProjectModulesTest : PlatformTestCase() {
         val cold = exports(holder, psi(a), "Elixir.B")
         repeat(3) { System.gc() }
         assertFalse("b.ex's tree is let go", (psi(b) as PsiFileEx).isContentsLoaded)
-        val loaded = mutableListOf<String>()
-        val recording = Disposer.newDisposable()
-        PsiManagerEx.getInstanceEx(project).setAssertOnFileLoadingFilter(
-            {
-                loaded += it.name
-                false
-            },
-            recording,
-        )
 
-        try {
-            assertEquals(cold, exports(holder, psi(a), "Elixir.B"))
-        } finally {
-            Disposer.dispose(recording)
+        val (warm, loaded) = loads(project) { exports(holder, psi(a), "Elixir.B") }
+
+        assertEquals(cold, warm)
+        assertEquals(emptySet<VirtualFile>(), loaded)
+    }
+
+    /** `b.ex` is run for what it exports to `a.ex`, and then opened. */
+    fun testAFileRunForItsExportsIsNotRunAgain() {
+        val a = add("a.ex", A_CALLS_B)
+        val b = add("b.ex", B_DEFINES_M)
+
+        val (_, runs) = holder.runs {
+            expansion(holder, a)
+            indexed(b)
         }
 
-        assertEquals(emptyList<String>(), loaded)
+        assertEquals(listOf("a.ex", "b.ex"), runs)
+    }
+
+    fun testAFileRunForItsExportsIsNotRunAgainOnceItsPsiIsLetGo() {
+        val a = add("a.ex", A_CALLS_B)
+        val b = add("b.ex", B_DEFINES_M).virtualFile
+        expansion(holder, a)
+        assertTrue("b.ex's PSI is let go", psiLetGo(project, b))
+
+        val (_, runs) = holder.runs { indexed(psi(b)) }
+
+        assertEquals(emptyList<String>(), runs)
+    }
+
+    fun testAFileRunForItsExportsKeepsItsLastCompleteRun() {
+        val a = add("a.ex", A_CALLS_B)
+        val b = add("b.ex", B_DEFINES_M)
+        expansion(holder, a)
+
+        edit(project, b, B_DEFINES_M.replace("defmacro", "require Missing\n  defmacro"))
+        val located = locate(holder, a, "Elixir.B") as ProjectModules.Located.Source
+
+        assertTrue("its run ended early", located.ended)
+        assertEquals(listOf(NameArity("m", 0)), located.result?.table?.entries?.keys?.toList())
+    }
+
+    fun testACurrentRunIsNotReplaced() {
+        val a = add("a.ex", A_CALLS_B)
+        val b = add("b.ex", B_DEFINES_M)
+        val held = indexed(b)
+
+        expansion(holder, a)
+
+        assertSame(held, indexed(b))
     }
 
     fun testDumbAnswersUnreadableUncached() {
@@ -3927,6 +3961,9 @@ class ProjectModulesTest : PlatformTestCase() {
 
     private fun add(path: String, text: String): PsiFile = myFixture.addFileToProject(path, text)
 
+    private fun indexed(file: PsiFile): ProjectModules.Indexed =
+        ReadAction.nonBlocking(Callable { holder.indexed(file as ElixirFile, legInputs) }).executeSynchronously()
+
     /** A fetched dependency [app] with no `.app` yet, so the project may have it and its env stays unknown. */
     private fun fetched(app: String) {
         add("deps/$app/README", "")
@@ -3994,6 +4031,7 @@ class ProjectModulesTest : PlatformTestCase() {
 
     private companion object {
         const val A_CALLS_B = "defmodule A do\n  require B\n  B.m()\nend\n"
+        const val B_DEFINES_M = "defmodule B do\n  defmacro m, do: :ok\nend\n"
         const val MIX_EXS = "defmodule MixProject do\n  use Mix.Project\n  def project, do: [app: :a, version: \"0.1.0\"]\nend\n"
 
         /** `J`, defining a function for each `Mix.env/0` branch it may take. */
