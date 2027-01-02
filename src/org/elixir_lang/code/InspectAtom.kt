@@ -179,10 +179,13 @@ object InspectAtom {
     /** Whether Elixir's tree reads `{atom, _, arguments}` as syntax, a tuple for `{}`, and not as a call of [atom]. */
     fun isSyntax(atom: String): Boolean = atom in NOT_CALLABLE || atom in CALLABLE_SYNTAX
 
-    /** The name of a local capture, `&name/arity`, which writes an operator bare, apart from the `&` where it starts with one. */
+    /**
+     * The name of a local capture, `&name/arity`, which writes an operator bare, apart from the `&` where it starts with
+     * one. `&./2` is a syntax error.
+     */
     fun localCapture(atom: String): String =
         when {
-            !isOperator(atom) -> localCall(atom)
+            !isOperator(atom) || atom == "." -> localCall(atom)
             atom.startsWith("&") -> " $atom"
             else -> atom
         }
