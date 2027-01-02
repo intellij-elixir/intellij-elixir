@@ -47,7 +47,7 @@ interface ElixirRenameTarget : ElixirSymbolWithUsages, RenameTarget {
 
     override fun validator(): RenameValidator {
         val refusal = ReadAction.computeBlocking<String?, Throwable> {
-            val closure = renameClosure()
+            val closure by lazy(LazyThreadSafetyMode.NONE) { renameClosure() }
 
             useRefusal()?.let { "${presentation().presentableText} cannot be renamed: $it" }
                 ?: declarationRefusal(this)?.let { "$targetName cannot be renamed: it is $it" }
