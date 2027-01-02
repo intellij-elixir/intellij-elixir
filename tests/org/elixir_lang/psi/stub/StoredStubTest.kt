@@ -1220,6 +1220,17 @@ class StoredStubTest : PlatformTestCase() {
             "defimpl P, for: X do\nend\n" to listOf("defimpl (P), for: X do\nend\n", "defimpl P, for: (X) do\nend\n"),
             "defimpl P, for: [A, B] do\nend\n" to listOf("defimpl P, for: [(A), B] do\nend\n", "defimpl P, for: ([A, ((B))]) do\nend\n"),
             "alias X.{P}\ndefimpl P, for: T do\nend\n" to listOf("alias X.{(P)}\ndefimpl P, for: T do\nend\n"),
+            "defimpl P, for: X do\nend\n" to listOf("(defimpl P, for: X do\nend)\n", "((defimpl P, for: X do\nend))\n"),
+            "defmodule Foo do\n  defimpl P, for: X do\n  end\nend\n" to
+                listOf(
+                    "defmodule Foo do\n  (defimpl P, for: X do\n  end)\nend\n",
+                    "defmodule Foo, do: (defimpl P, for: X do\nend)\n",
+                    "defmodule Foo, do: ((defimpl P, for: X do\nend))\n",
+                ),
+            "alias X.P\ndefimpl P, for: T do\nend\n" to
+                listOf("(alias X.P)\ndefimpl P, for: T do\nend\n", "((alias X.P))\ndefimpl P, for: T do\nend\n"),
+            "defmodule Foo do\n  defmodule P do\n  end\n  defimpl P, for: T do\n  end\nend\n" to
+                listOf("defmodule Foo do\n  (defmodule P do\n  end)\n  defimpl P, for: T do\n  end\nend\n"),
         )
 
         for ((plain, parenthesized) in forms) for (source in parenthesized) assertStoredAlike(source, plain)

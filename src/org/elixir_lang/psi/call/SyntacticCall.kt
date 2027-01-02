@@ -23,7 +23,6 @@ import org.elixir_lang.psi.impl.call.oneLinerDoValue
 import org.elixir_lang.psi.impl.elements
 import org.elixir_lang.psi.impl.enclosingMacroCall
 import org.elixir_lang.psi.impl.moduleName
-import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.psi.impl.withAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.operation.Operation
@@ -247,11 +246,11 @@ private open class PsiBacked(val call: Call) : SyntacticCall {
 
     override fun isHeadOf(delegation: SyntacticCall): Boolean = call in Delegation.heads((delegation as PsiBacked).call)
 
-    override fun firstPrimaryArgumentText(): String? = SyntacticCall.firstPrimaryArgument(call)?.text
+    override fun firstPrimaryArgumentText(): String? = Alias.firstArgument(call)?.text
 
     override fun firstPrimaryArgumentModuleName(): ModuleName? =
-        SyntacticCall.firstPrimaryArgument(call)?.let { argument ->
-            moduleName(argument) ?: ModuleName(NO_VALUE, absolute = true).takeIf { argument.stripAccessExpression() is ElixirAtom }
+        Alias.firstArgument(call)?.let { argument ->
+            moduleName(argument) ?: ModuleName(NO_VALUE, absolute = true).takeIf { argument is ElixirAtom }
         }
 
     override fun firstPrimaryArgumentModuleNames(): List<ModuleName> =
@@ -265,10 +264,10 @@ private open class PsiBacked(val call: Call) : SyntacticCall {
 
     private fun moduleNameOrModuleVariable(element: PsiElement): ModuleName? =
         moduleName(element)
-            ?: MODULE_VARIABLE.takeIf { (element.stripAccessExpression() as? Call)?.let(__MODULE__::`is`) == true }
+            ?: MODULE_VARIABLE.takeIf { (element as? Call)?.let(__MODULE__::`is`) == true }
 
     override fun firstPrimaryArgumentUnquote(): SyntacticCall.Unquoted? {
-        val unquote = SyntacticCall.firstPrimaryArgument(call)?.stripAccessExpression() as? Call ?: return null
+        val unquote = Alias.firstArgument(call) as? Call ?: return null
         val unquoted = unquote.takeIf { Unquote.`is`(it) }?.let { Unquote.unquotedArgument(it) } ?: return null
         val quote = Unquote.escaped(unquoted, ::wrap) ?: return null
 

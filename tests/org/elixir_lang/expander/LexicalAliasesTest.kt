@@ -39,6 +39,22 @@ class LexicalAliasesTest : PlatformTestCase() {
         assertProject(module("use Foo\nuse Elixir.Mix.{Project}"))
     }
 
+    /** Elixir drops the parentheses round a module, a group or a member of one. */
+    fun testAUseInParenthesesOfMixProjectNamesTheProject() {
+        for (use in listOf("use (Mix.Project)", "use (Mix).Project", "use Mix.{(Project)}", "use Mix.{((Project))}", "(use Mix.Project)")) {
+            assertProject(module(use))
+        }
+    }
+
+    fun testAMemberOfAMultiAliasInParenthesesNamesItsModule() {
+        for (member in listOf("Abc", "(Abc)", "((Abc))")) {
+            val file = myFixture.configureByText("m.ex", "alias Foo.{$member, B}\n")
+            val name = PsiTreeUtil.getParentOfType(file.findElementAt(file.text.indexOf("Abc")), ElixirAlias::class.java)!!
+
+            assertEquals(member, "Elixir.Foo.Abc", LexicalAliases.moduleNamedBy(name))
+        }
+    }
+
     fun testAModuleAttributeBeforeTheUseKeepsTheProject() {
         assertProject(module("@moduledoc false\nuse Mix.Project"))
     }

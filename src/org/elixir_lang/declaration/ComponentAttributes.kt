@@ -289,7 +289,7 @@ class ComponentAttributes private constructor(private val statements: List<Call>
          */
         private fun mayInject(use: Call, visited: MutableSet<Call>): Boolean {
             val names = Alias.moduleNamesIn(use) ?: return true
-            if (names.any { (it.stripAccessExpressionAndParentheses() as? Call)?.let(Unquote::`is`) == true }) return true
+            if (names.any { (it as? Call)?.let(Unquote::`is`) == true }) return true
             val modulars = Alias.modularsNamedBy(use).filterIsInstance<Call>()
 
             return modulars.isEmpty() || modulars.filter(visited::add).any { modular ->

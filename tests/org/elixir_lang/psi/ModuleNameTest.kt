@@ -11,6 +11,12 @@ import org.elixir_lang.structure_view.element.ModuleQualifiedName
 class ModuleNameTest : PlatformTestCase() {
     fun testNameOfAWrittenModule() = assertEquals("Outer", Module.name(module(WRITTEN)))
 
+    fun testNameOfAnUnquotedModuleInParentheses() {
+        for (argument in listOf("unquote(name)", "(unquote(name))", "((unquote(name)))")) {
+            assertEquals(argument, "unquote(name)", Module.name(module("defmodule $argument do\nend\n")))
+        }
+    }
+
     fun testNameOfAPipedModule() = assertEquals("Outer", Module.name(module(PIPED)))
 
     /** A pipe fills the outermost parentheses, so `Outer |> defmodule(Inner)(do: :ok)` is `defmodule(Inner).(Outer, do: :ok)`. */

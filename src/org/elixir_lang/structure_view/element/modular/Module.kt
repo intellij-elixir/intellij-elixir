@@ -12,17 +12,16 @@ import com.intellij.usageView.UsageViewTypeLocation
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.NameArity
 import org.elixir_lang.navigation.item_presentation.Parent
+import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.ElixirParentheticalStab
 import org.elixir_lang.psi.ElixirStab
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
 import org.elixir_lang.psi.impl.call.blockKeywordPairs
 import org.elixir_lang.psi.impl.call.stabs
 import org.elixir_lang.psi.impl.enclosingMacroCall
 import org.elixir_lang.psi.impl.locationString
 import org.elixir_lang.psi.impl.macroChildCallList
-import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.psi.putInitialVisitedElement
 import org.elixir_lang.structure_view.ChildCall
 import org.elixir_lang.structure_view.element.*
@@ -112,7 +111,7 @@ open class Module(protected val parent: Modular?, call: Call) : Element<Call>(ca
 
         @RequiresReadLock
         @JvmStatic
-        fun nameIdentifier(call: Call): PsiElement? = SyntacticCall.firstPrimaryArgument(call)?.stripAccessExpression()
+        fun nameIdentifier(call: Call): PsiElement? = Alias.firstArgument(call)
 
         @Contract(pure = true)
         private fun childCallTreeElements(modular: Modular, childCalls: Array<Call>?, resolveState: ResolveState): Array<TreeElement> {

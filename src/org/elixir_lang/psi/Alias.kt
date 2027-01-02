@@ -13,9 +13,8 @@ import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.impl.call.keywordArgument
 import org.elixir_lang.psi.impl.maybeModularNameToModulars
 import org.elixir_lang.psi.impl.moduleName
-import org.elixir_lang.psi.impl.stripAccessExpressions
-import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.impl.quotedAtomValue
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.reference.module.UnaliasedName
 
 object Alias {
@@ -151,5 +150,5 @@ object Alias {
 
     /** The members of `Foo.{A, B.C}`, `A` and `B.C`. */
     internal fun members(module: QualifiedMultipleAliases): List<PsiElement>? =
-        (module.unqualified() as? ElixirMultipleAliases)?.children?.stripAccessExpressions()
+        (module.unqualified() as? ElixirMultipleAliases)?.children?.map(PsiElement::stripAccessExpressionAndParentheses)
 }

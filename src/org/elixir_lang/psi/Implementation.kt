@@ -26,6 +26,7 @@ import org.elixir_lang.psi.impl.ModuleName
 import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
 import org.elixir_lang.psi.impl.call.keywordArgument
 import org.elixir_lang.psi.impl.moduleName
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.reference.resolver.Module as ModuleResolver
 
 object Implementation {
@@ -145,11 +146,12 @@ object Implementation {
             else -> forModuleName(forNameElement, view)?.let(::listOf)
         }
 
-    /** The elements a `for:` value names one module each with, past access expressions and lists. */
-    private fun forNameLeaves(forNameElement: PsiElement): List<PsiElement> = when (forNameElement) {
-        is ElixirAccessExpression, is ElixirList -> forNameElement.children.flatMap(::forNameLeaves)
-        else -> listOf(forNameElement)
-    }
+    /** The elements a `for:` value names one module each with, past lists. */
+    private fun forNameLeaves(forNameElement: PsiElement): List<PsiElement> =
+        when (val named = forNameElement.stripAccessExpressionAndParentheses()) {
+            is ElixirList -> named.children.flatMap(::forNameLeaves)
+            else -> listOf(named)
+        }
 
     private fun forModuleName(forNameElement: PsiElement, view: (Call) -> SyntacticCall): ModuleName? = when (forNameElement) {
         is QualifiableAlias -> moduleName(forNameElement) ?: forNameElement.name?.let { ModuleName(it, absolute = false) }

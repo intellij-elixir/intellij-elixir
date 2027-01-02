@@ -52,6 +52,16 @@ class ImplementationTest : PlatformTestCase() {
 
     fun testForInATupleInBrackets() = assertEquals(listOf("X"), forNames("defimpl P, [{:for, X}] do\nend\n"))
 
+    fun testForAModuleInParentheses() {
+        for (module in listOf("(X)", "((X))")) assertEquals(listOf("X"), forNames("defimpl P, for: $module do\nend\n"))
+    }
+
+    fun testForAListWithAModuleInParentheses() {
+        for (modules in listOf("[(X), Y]", "[((X)), Y]", "([X, (Y)])")) {
+            assertEquals(modules, listOf("X", "Y"), forNames("defimpl P, for: $modules do\nend\n"))
+        }
+    }
+
     fun testInAQuote() = assertEquals(
         listOf("?"),
         forNames("defmodule M do\n  defmacro m do\n    quote do\n      defimpl P do\n      end\n    end\n  end\nend\n"),

@@ -119,7 +119,7 @@ data class CallModule(val qualifier: Qualifier, val name: String, val arity: Int
         /** The module [element], an alias or an atom, names as written. */
         @RequiresReadLock
         private fun written(element: PsiElement): String? {
-            val moduleName = moduleName(element.stripAccessExpressionAndParentheses()) ?: return null
+            val moduleName = moduleName(element) ?: return null
             val name = moduleName.name
 
             return when {
@@ -137,7 +137,7 @@ data class CallModule(val qualifier: Qualifier, val name: String, val arity: Int
         /** The module [element], an alias or an atom, names: [LexicalAliases.moduleNamedBy], else [written]. */
         @RequiresReadLock
         private fun namedBy(element: PsiElement): String? =
-            LexicalAliases.moduleNamedBy(element.stripAccessExpressionAndParentheses()) ?: written(element)
+            LexicalAliases.moduleNamedBy(element) ?: written(element)
 
         internal const val MIX_CONFIG = "Elixir.Mix.Config"
         internal const val ERLANG_APPLICATION = "application"

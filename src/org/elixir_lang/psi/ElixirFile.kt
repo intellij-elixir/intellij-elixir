@@ -16,7 +16,6 @@ import com.intellij.psi.ResolveState
 import com.intellij.psi.scope.PsiScopeProcessor
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.util.PsiModificationTracker
-import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.ElixirFileType
 import org.elixir_lang.ElixirLanguage
@@ -34,6 +33,8 @@ import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.childExpressions
 import org.elixir_lang.psi.impl.moduleName
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
+import org.elixir_lang.psi.stub.type.call.Stub.isModular
 import java.util.Optional
 import org.elixir_lang.Module as ModuleName
 
@@ -157,7 +158,7 @@ class ElixirFile(viewProvider: FileViewProvider) : PsiFileBase(viewProvider, Eli
             }
 
     private fun usesEExFile(file: ElixirFile): Boolean =
-        file.childExpressions().filterIsInstance<Call>().any { call ->
+        file.childExpressions().map { it.stripAccessExpressionAndParentheses() }.filterIsInstance<Call>().any { call ->
             if (Module.`is`(call)) {
                 moduleUsesEExFile(call)
             } else {
@@ -177,18 +178,16 @@ class ElixirFile(viewProvider: FileViewProvider) : PsiFileBase(viewProvider, Eli
             }
 
     private fun eexFunctionFromFileUsesEExFile(call: Call): Boolean =
-        call.finalArguments()?.let { arguments ->
-            eexFunctionFromFileArgumentUsesEExFile(arguments[2])
-        } ?: false
+        call.finalArguments()?.getOrNull(2)?.let(::eexFunctionFromFileArgumentUsesEExFile) ?: false
 
     private fun eexFunctionFromFileArgumentUsesEExFile(argument: PsiElement): Boolean =
-       when (argument) {
+       when (val path = argument.stripAccessExpressionAndParentheses()) {
            is Qualified -> {
-               moduleName(argument.qualifier())?.name == "Path" &&
-                       argument.functionName() == "expand" &&
-                       argument.resolvedFinalArity() == 2 &&
-                       confirms(argument, "Path", "expand", 2) &&
-                       pathExpandUsesEExFile(argument)
+               moduleName(path.qualifier())?.name == "Path" &&
+                       path.functionName() == "expand" &&
+                       path.resolvedFinalArity() == 2 &&
+                       confirms(path, "Path", "expand", 2) &&
+                       pathExpandUsesEExFile(path)
            }
            else -> {
                false
@@ -196,30 +195,23 @@ class ElixirFile(viewProvider: FileViewProvider) : PsiFileBase(viewProvider, Eli
        }
 
     private fun pathExpandUsesEExFile(pathExpand: Call): Boolean =
-        pathExpand.finalArguments()?.let { arguments ->
-            arguments[0].text == "\"${virtualFile?.name}\"" && arguments[1].text == "__DIR__"
-        } ?: false
+        pathExpand.finalArguments()?.map { it.stripAccessExpressionAndParentheses().text } ==
+            listOf("\"${virtualFile?.name}\"", "__DIR__")
 
     /**
      * @return modulars owned (declared) by this element.
      */
     @RequiresReadLock
-    fun modulars(): Array<StubBased<*>> {
-        val stubBaseds = PsiTreeUtil.getChildrenOfType(
-                this,
-                StubBased::class.java
-        )
-        val modularList: MutableList<StubBased<*>> = ArrayList()
-        if (stubBaseds != null) {
-            for (stubBased in stubBaseds) {
+    fun modulars(): Array<StubBased<*>> =
+        childExpressions()
+            .map { it.stripAccessExpressionAndParentheses() }
+            .filterIsInstance<StubBased<*>>()
+            .filter { stubBased ->
                 ProgressManager.checkCanceled()
-                if (Implementation.`is`(stubBased) || Module.`is`(stubBased) || Protocol.`is`(stubBased)) {
-                    modularList.add(stubBased)
-                }
+                isModular(stubBased)
             }
-        }
-        return modularList.toTypedArray()
-    }
+            .toList()
+            .toTypedArray()
 
     companion object {
         private val HELD_OWNER = HeldAnswer<Optional<ProjectModules.CompiledIn>>("org.elixir_lang.psi.ElixirFile.heldOwner")

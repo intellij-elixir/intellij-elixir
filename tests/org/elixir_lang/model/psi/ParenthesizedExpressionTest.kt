@@ -22,6 +22,15 @@ class ParenthesizedExpressionTest : PlatformTestCase() {
     fun testTheFirstAliasOfALongerName() =
         assertReached("$LONG_NAME\ndefmodule Uses do\n  USES\nend\n", *pairs("Long").map { "$it.Name.«f»()" }.toTypedArray())
 
+    fun testAMemberOfAMultipleAlias() {
+        for (member in pairs("A")) {
+            assertReached(
+                "defmodule Foo.A do\n  def «=f»(), do: 1\nend\n\ndefmodule Uses do\n  alias Foo.{$member, B}\n\n  USES\nend\n",
+                "A.«f»()",
+            )
+        }
+    }
+
     fun testAMemberOfAMultipleAliasGoesToItsModule() {
         for (member in listOf("<caret>Abc", "(<caret>Abc)", "((<caret>Abc))")) {
             val written = member.replace("<caret>", "")
@@ -31,6 +40,23 @@ class ParenthesizedExpressionTest : PlatformTestCase() {
                 "defmodule Foo.Abc do\nend\n\ndefmodule Uses do\n  alias Foo.{$written, B}\nend\n",
                 "{$member",
             )
+        }
+    }
+
+    fun testAModuleAProtocolIsImplementedFor() {
+        for (list in listOf("[<caret>Abc, B]", "[(<caret>Abc), B]", "[((<caret>Abc)), B]", "([<caret>Abc, B])", "(<caret>Abc)")) {
+            myFixture.assertGoesTo(
+                listOf("defmodule Foo.Abc do"),
+                "defmodule Foo.Abc do\nend\n\ndefprotocol P do\nend\n\ndefmodule Uses do\n  alias Foo.Abc\n\n" +
+                    "  defimpl P, for: ${list.replace("<caret>", "")} do\n  end\nend\n",
+                "for: $list",
+            )
+        }
+    }
+
+    fun testAModulesName() {
+        for (name in pairs("Foo")) {
+            assertReached("defmodule $name do\n  def «=f»(), do: 1\nend\n\ndefmodule Uses do\n  USES\nend\n", "Foo.«f»()")
         }
     }
 
