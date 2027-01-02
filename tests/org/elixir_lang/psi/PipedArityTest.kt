@@ -4,6 +4,7 @@ import com.intellij.openapi.application.ReadAction
 import com.intellij.psi.util.PsiTreeUtil
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.impl.call.finalArguments
 
 /** A value piped into a call counts as it does written first in the call's last arguments. */
 class PipedArityTest : PlatformTestCase() {
@@ -33,6 +34,25 @@ class PipedArityTest : PlatformTestCase() {
             assertEquals(pipe, ArityInterval.exactly(2), inQuote(pipe, "M.unquote(f)(1)") { Unquote.arity(it) })
         }
         assertEquals(ArityInterval.exactly(0), inQuote("M.unquote(f)", "M.unquote(f)") { Unquote.arity(it) })
+    }
+
+    fun testAnUnquoteSplicingInParenthesesIsOneArgument() {
+        for ((head, arity) in listOf(
+            "f(unquote_splicing(a))" to ArityInterval(0, null),
+            "f((unquote_splicing(a)))" to ArityInterval.exactly(1),
+        )) {
+            assertEquals(head, arity, ask("def $head, do: 1\n", "f") { ArityInterval.exactly(0).addArguments(it.finalArguments()) })
+        }
+    }
+
+    /** Elixir runs a list's tail before its elements where it splices `l` of `unquote_splicing(l) | r`, and a block isn't spliced. */
+    fun testOnlyASplicedTailRunsBeforeTheElementsAheadOfIt() {
+        for ((list, order) in listOf(
+            "[unquote(c), unquote_splicing(a) | b]" to listOf("a", "c"),
+            "[unquote(c), (unquote_splicing(a)) | b]" to listOf("c", "a"),
+        )) {
+            assertEquals(list, order, ask("quote do\n  $list\nend\n", "quote") { quote -> Unquote.unquotedArguments(quote).map { it.text }.toList() })
+        }
     }
 
     private fun assertFinalArity(expected: Int, piped: String?, call: String) {

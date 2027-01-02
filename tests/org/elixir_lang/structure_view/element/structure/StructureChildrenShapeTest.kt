@@ -37,6 +37,20 @@ class StructureChildrenShapeTest : LightTestCase() {
         }
     }
 
+    /** Only one expression is seen through: `(a; b)` is two, each a child. */
+    fun testDefinitionsInTheParenthesesOfADoKeywordAreTheModulesChildren() {
+        for ((body, children) in listOf(
+            "(def a, do: 1; def b, do: 2)" to listOf("a/0", "b/0"),
+            "(def a, do: 1)" to listOf("a/0"),
+            "((def a, do: 1))" to listOf("a/0"),
+            "def(a, do: 1)" to listOf("a/0"),
+        )) {
+            myFixture.configureByText("one_line.ex", "defmodule A, do: $body\n")
+
+            assertEquals(body, children, names().filter { it in listOf("a/0", "b/0") })
+        }
+    }
+
     fun testAFilesCallsInParenthesesAreItsChildren() {
         for (call in listOf("defmodule A do\nend", "defimpl P, for: A do\nend", "defprotocol P do\nend", "quote do\nend", "some_macro do\nend")) {
             val children = listOf(call, "($call)", "(($call))").map { source ->

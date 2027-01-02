@@ -19,7 +19,7 @@ import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.childExpressions
 import org.elixir_lang.psi.impl.maybeModularNameToModulars
 import org.elixir_lang.psi.impl.quotedAtomValue
-import org.elixir_lang.psi.impl.stripAccessExpression
+import org.elixir_lang.psi.impl.stripAccessExpressionKeepingParentheses
 import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.scope.Recording
 import org.elixir_lang.psi.scope.WhileIn.whileIn
@@ -53,7 +53,7 @@ object Using {
         // `forward = false`: the first element is the last statement of the body.
         val statements = using.bodyStatements(forward = false)?.toList() ?: return true
 
-        return when (val last = statements.firstOrNull()?.stripAccessExpression()) {
+        return when (val last = statements.firstOrNull()?.stripAccessExpressionKeepingParentheses()) {
             // `[conditional, imports]` - the fragments a `__using__` splices (Phoenix.Component.__using__/1) - or
             // `{conditional, imports}` returned bare; without this arm the `else` reads an earlier statement
             is ElixirList, is ElixirTuple -> treeWalkUpValue(last, use, resolveState, keepProcessing)
@@ -104,7 +104,7 @@ object Using {
         resolveState: ResolveState,
         keepProcessing: (PsiElement, ResolveState) -> Boolean
     ): Boolean =
-        when (val stripped = value?.stripAccessExpression()) {
+        when (val stripped = value?.stripAccessExpressionKeepingParentheses()) {
             is Call ->
                 stripped
                     .takeUnlessHasBeenVisited(resolveState)
@@ -186,7 +186,7 @@ object Using {
 
                                 val name = useCall?.finalArguments()?.let { arguments ->
                                     if (arguments.size == 2) {
-                                        when (val which = arguments[1].stripAccessExpression()) {
+                                        when (val which = arguments[1].stripAccessExpressionKeepingParentheses()) {
                                             is ElixirAtom -> quotedAtomValue(which)
                                             else -> null
                                         }

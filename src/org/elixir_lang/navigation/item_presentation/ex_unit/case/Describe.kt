@@ -5,7 +5,6 @@ import org.elixir_lang.Icons.DESCRIBE
 import org.elixir_lang.navigation.item_presentation.Parent
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.call.finalArguments
-import org.elixir_lang.psi.impl.stripAccessExpressions
 import javax.swing.Icon
 
 /**
@@ -14,7 +13,7 @@ import javax.swing.Icon
  */
 class Describe(private val location: String?, val call: Call): ItemPresentation, Parent {
     override fun getPresentableText(): String =
-            "describe ${call.finalArguments()?.stripAccessExpressions()?.firstOrNull()?.text}"
+            "describe ${call.finalArguments()?.firstOrNull()?.text}"
 
     override fun getLocationString(): String? = location
 

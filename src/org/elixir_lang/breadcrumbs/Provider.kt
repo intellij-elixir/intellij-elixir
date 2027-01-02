@@ -18,7 +18,6 @@ import org.elixir_lang.psi.ex_unit.Case
 import org.elixir_lang.psi.ex_unit.Describe
 import org.elixir_lang.psi.ex_unit.Test
 import org.elixir_lang.psi.impl.call.finalArguments
-import org.elixir_lang.psi.impl.stripAccessExpressions
 
 private val LANGUAGES = arrayOf<Language>(ElixirLanguage)
 private const val DEFIMPL = "defimpl"
@@ -102,6 +101,6 @@ private fun callDefinitionInfo(call: Call): String {
  */
 @RequiresReadLock
 private fun exUnitInfo(macro: String, call: Call): String =
-        call.finalArguments()?.stripAccessExpressions()?.firstOrNull()?.text
+        call.finalArguments()?.firstOrNull()?.text
             ?.let { "$macro $it" }
             ?: macro

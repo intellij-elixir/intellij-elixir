@@ -226,9 +226,13 @@ fun PsiElement.siblingExpression(function: (PsiElement) -> PsiElement?): PsiElem
     return expression
 }
 
+/**
+ * This element without its access expression, its parentheses kept, for a reader that has to tell `(x)` from `x`. What
+ * `(x)` means, which most readers want, is [stripAccessExpressionAndParentheses].
+ */
 @Contract(pure = true)
-fun PsiElement.stripAccessExpression(): PsiElement = (this as? ElixirAccessExpression)?.stripOnlyChildParent() ?: this
-fun Array<PsiElement>.stripAccessExpressions(): List<PsiElement> = map(PsiElement::stripAccessExpression)
+fun PsiElement.stripAccessExpressionKeepingParentheses(): PsiElement =
+    (this as? ElixirAccessExpression)?.stripOnlyChildParent() ?: this
 
 /**
  * The expression this argument evaluates to as written. Elixir quotes `(:ping)` as `:ping`, so parentheses around a
@@ -236,7 +240,7 @@ fun Array<PsiElement>.stripAccessExpressions(): List<PsiElement> = map(PsiElemen
  */
 @Contract(pure = true)
 tailrec fun PsiElement.stripAccessExpressionAndParentheses(): PsiElement {
-    val stripped = stripAccessExpression()
+    val stripped = stripAccessExpressionKeepingParentheses()
     val expression = (stripped as? ElixirParentheticalStab)?.stab?.stabBody?.childExpressions()?.singleOrNull()
         ?: return stripped
 
