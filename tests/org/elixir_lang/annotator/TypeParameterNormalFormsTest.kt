@@ -25,6 +25,13 @@ class TypeParameterNormalFormsTest : PlatformTestCase() {
     fun testHeadParameterUse() = assertTypeParameters("@type t(a) :: a", "a", "a")
     fun testWhenKey() = assertTypeParameters("@spec f(a) :: a when a: term()", "a", "a", "a")
     fun testQuotedWhenKey() = assertTypeParameters("@spec f(a) :: a when \"a\": term()", "\"a\"", "a", "a")
+
+    fun testWhenKeyInAListInParentheses() {
+        for (restrictions in listOf("[a: term()]", "([a: term()])", "(([a: term()]))")) {
+            assertTypeParameters("@spec f(a) :: a when $restrictions", "a", "a", "a")
+        }
+    }
+
     fun testMicroSignHeadParameterUse() = assertTypeParameters("@type t(µ) :: µ", "µ", "µ")
     fun testMicroSignWhenKey() = assertTypeParameters("@spec f(µ) :: µ when µ: term()", "µ", "µ", "µ")
     fun testGreekMuUseOfMicroSignParameter() = assertTypeParameters("@type t(µ) :: μ", "µ", "μ")

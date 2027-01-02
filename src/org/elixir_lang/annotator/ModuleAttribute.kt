@@ -26,7 +26,8 @@ import org.elixir_lang.psi.call.name.Function.UNQUOTE_SPLICING
 import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.impl.identifierName
 import org.elixir_lang.psi.impl.moduleAttributeCall
-import org.elixir_lang.psi.impl.stripAccessExpression
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
+import org.elixir_lang.psi.impl.withAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.*
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 import org.elixir_lang.structure_view.element.CallDefinitionSpecification
@@ -217,7 +218,7 @@ internal class ModuleAttribute : Annotator, DumbAware {
         when (val argument = atUnqualifiedNoParenthesesCall.argument) {
             // `nil :: definition`
             is Match, is Type ->
-                (argument.leftOperand()?.stripAccessExpression() as? ElixirAtomKeyword)
+                (argument.leftOperand()?.stripAccessExpressionAndParentheses() as? ElixirAtomKeyword)
                     ?.let { highlightTypeName(it, annotationHolder) }
 
             is QuotableKeywordList -> {
@@ -408,10 +409,10 @@ internal class ModuleAttribute : Annotator, DumbAware {
         typeParameterNameSet: Set<String?>,
         annotationHolder: AnnotationHolder,
     ) {
-        when (psiElement) {
-            is ElixirAccessExpression, is ElixirKeywords, is ElixirList, is ElixirNoParenthesesKeywords -> {
+        when (val expression = psiElement.stripAccessExpressionAndParentheses()) {
+            is ElixirKeywords, is ElixirList, is ElixirNoParenthesesKeywords -> {
                 highlightTypesAndSpecificationTypeParameterDeclarations(
-                    psiElement.children,
+                    expression.children,
                     typeParameterNameSet,
                     annotationHolder
                 )
@@ -419,7 +420,7 @@ internal class ModuleAttribute : Annotator, DumbAware {
 
             is QuotableKeywordPair -> {
                 highlightTypesAndSpecificationTypeParameterDeclarations(
-                    psiElement,
+                    expression,
                     typeParameterNameSet,
                     annotationHolder
                 )
@@ -427,7 +428,7 @@ internal class ModuleAttribute : Annotator, DumbAware {
 
             is Type -> {
                 highlightTypesAndSpecificationTypeParameterDeclarations(
-                    psiElement,
+                    expression,
                     typeParameterNameSet,
                     annotationHolder
                 )
@@ -435,7 +436,7 @@ internal class ModuleAttribute : Annotator, DumbAware {
 
             is UnqualifiedNoArgumentsCall<*> -> {
                 highlightTypesAndSpecificationTypeParameterDeclarations(
-                    psiElement,
+                    expression,
                     typeParameterNameSet,
                     annotationHolder
                 )
@@ -491,24 +492,15 @@ internal class ModuleAttribute : Annotator, DumbAware {
         decimalFloat: ElixirDecimalFloat,
         annotationHolder: AnnotationHolder,
     ) {
-        val parent = decimalFloat.parent
-        var message: String? = null
+        val rangeOperators = (decimalFloat.withAccessExpressionAndParentheses().parent as? Two)
+            ?.operator()
+            ?.node
+            ?.getChildren(TokenSet.create(ElixirTypes.RANGE_OPERATOR))
 
-        if (parent is ElixirAccessExpression) {
-            val grandParent = parent.parent
-            if (grandParent is Two) {
-                grandParent.operator()?.let { operator ->
-                    val rangeOperators = operator.node.getChildren(TokenSet.create(ElixirTypes.RANGE_OPERATOR))
-
-                    if (rangeOperators.isNotEmpty()) {
-                        message = "Floats aren't allowed in Ranges"
-                    }
-                }
-            }
-        }
-
-        if (message == null) {
-            message = "Float literals are not allowed in types: use float() instead"
+        val message = if (rangeOperators.isNullOrEmpty()) {
+            "Float literals are not allowed in types: use float() instead"
+        } else {
+            "Floats aren't allowed in Ranges"
         }
 
         highlightTypeError(decimalFloat, message, annotationHolder)
@@ -1003,29 +995,29 @@ internal class ModuleAttribute : Annotator, DumbAware {
         }
 
     private fun specificationTypeParameterNameSet(psiElement: PsiElement): Set<String?> =
-        when (psiElement) {
-            is ElixirAccessExpression, is ElixirKeywords, is ElixirList, is ElixirNoParenthesesKeywords -> {
-                specificationTypeParameterNameSet(psiElement.children)
+        when (val expression = psiElement.stripAccessExpressionAndParentheses()) {
+            is ElixirKeywords, is ElixirList, is ElixirNoParenthesesKeywords -> {
+                specificationTypeParameterNameSet(expression.children)
             }
 
             is ElixirKeywordPair -> {
-                specificationTypeParameterNameSet(psiElement)
+                specificationTypeParameterNameSet(expression)
             }
 
             is Type -> {
-                specificationTypeParameterNameSet(psiElement)
+                specificationTypeParameterNameSet(expression)
             }
 
             is ElixirNoParenthesesKeywordPair -> {
-                specificationTypeParameterNameSet(psiElement)
+                specificationTypeParameterNameSet(expression)
             }
 
             is UnqualifiedNoArgumentsCall<*> -> {
-                specificationTypeParameterNameSet(psiElement)
+                specificationTypeParameterNameSet(expression)
             }
 
             is UnqualifiedNoParenthesesCall<*> -> {
-                specificationTypeParameterNameSet(psiElement)
+                specificationTypeParameterNameSet(expression)
             }
 
             // Anything else names no specification type parameter

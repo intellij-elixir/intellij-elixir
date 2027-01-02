@@ -141,22 +141,27 @@ fun Call.isTypeSpecPseudoFunction(): Boolean =
     hasMapFieldOptionalityName() || hasListRepetitionName() || isAnyArity() || isNoTypeRestriction()
 
 private fun Call.hasMapFieldOptionalityName(): Boolean =
-    parent is ElixirContainerAssociationOperation && functionName() in OPTIONALITIES && resolvedFinalArity() == 1
+    withAccessExpressionAndParentheses().parent is ElixirContainerAssociationOperation && functionName() in OPTIONALITIES && resolvedFinalArity() == 1
 
 private fun Call.hasListRepetitionName(): Boolean =
-    parent is ElixirList && functionName() == "..."
+    withAccessExpressionAndParentheses().parent is ElixirList && functionName() == "..."
 
 /** Whether this is the `...` of `(... -> term)`, a function of any arity. */
-private fun Call.isAnyArity(): Boolean =
-    functionName() == "..." && when (val arguments = parent) {
+private fun Call.isAnyArity(): Boolean {
+    if (functionName() != "...") return false
+
+    val argument = withAccessExpressionAndParentheses()
+
+    return when (val arguments = argument.parent) {
         is ElixirNoParenthesesOneArgument -> arguments.parent?.parent is ElixirStabNoParenthesesSignature
         is ElixirParenthesesArguments ->
-            arguments.parent is ElixirStabParenthesesSignature && arguments.arguments().singleOrNull() === this
+            arguments.parent is ElixirStabParenthesesSignature && arguments.arguments().singleOrNull() === argument
         else -> false
     }
+}
 
 private fun Call.isNoTypeRestriction(): Boolean =
-    functionName() == "var" && parent.isTypeRestriction()
+    functionName() == "var" && withAccessExpressionAndParentheses().parent.isTypeRestriction()
 
 fun PsiElement.isTypeRestriction(): Boolean =
     this is QuotableKeywordPair && parent.isTypeRestrictions()

@@ -189,6 +189,12 @@ class ParameterHighlightTest : PlatformTestCase() {
             """.trimIndent()
         )
 
+    fun testABitstringSegmentOptionInParenthesesHasNoParameterInfo() {
+        for (type in listOf("(size(8<caret>))", "((binary-size(8<caret>)))", "binary-(size(8<caret>))")) {
+            assertNoSignature("defmodule Segmented do\n  def size(n), do: n\n\n  def calls(x), do: <<x::$type>>\nend\n")
+        }
+    }
+
     /** Ecto's `assoc` in a join names an association; it calls no `assoc/2` the module defines. */
     fun testAnEctoJoinAssocHasNoParameterInfo() =
         assertNoSignature(
