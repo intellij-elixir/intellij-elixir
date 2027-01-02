@@ -8,6 +8,7 @@ import org.elixir_lang.psi.ElixirNoParenthesesKeywords
 import org.elixir_lang.psi.ModuleAttribute.DOCUMENTATION_NAME_SET
 import org.elixir_lang.psi.Parent
 import org.elixir_lang.psi.Sigil
+import org.elixir_lang.psi.impl.withAccessExpressionAndParentheses
 
 object PsiLanguageInjectionHost {
     @JvmStatic
@@ -20,7 +21,7 @@ object PsiLanguageInjectionHost {
         return if (attribute?.argument == psiElement) {
             isDocumentationHost(attribute)
         } else {
-            (psiElement.parent?.parent?.parent as? ElixirNoParenthesesKeywords)
+            (psiElement.withAccessExpressionAndParentheses().parent?.parent as? ElixirNoParenthesesKeywords)
                 ?.parent
                 ?.parent
                 ?.let { it as? AtUnqualifiedNoParenthesesCall<*> }

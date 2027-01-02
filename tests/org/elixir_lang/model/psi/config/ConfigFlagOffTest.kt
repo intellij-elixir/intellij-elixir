@@ -1,5 +1,6 @@
 package org.elixir_lang.model.psi.config
 
+import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.util.Disposer
 import com.intellij.psi.PsiFile
 import com.intellij.psi.search.GlobalSearchScope
@@ -260,6 +261,15 @@ class ConfigFlagOffTest : PlatformTestCase() {
         config("config :my_app, k: 1")
 
         assertOffOn(off = 1, on = 1) { ConfigSettings.of(project, "my_app", "k").size }
+    }
+
+    fun testATopLevelImportInParenthesesSets() {
+        for (import in listOf("(import Config)", "((import Config))", "(use Mix.Config)")) {
+            val file = config("$import\n\nconfig :my_app, k: 1", import = false).virtualFile
+
+            assertOffOn(off = 1, on = 1) { ConfigSettings.of(project, "my_app", "k").size }
+            WriteAction.runAndWait<Throwable> { file.delete(this) }
+        }
     }
 
     fun testATopLevelImportOfConfigsMacrosDoesNotSet() {

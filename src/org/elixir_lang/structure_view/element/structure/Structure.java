@@ -4,6 +4,7 @@ import com.intellij.ide.util.treeView.smartTree.TreeElement;
 import com.intellij.navigation.ItemPresentation;
 import com.intellij.psi.ElementDescriptionLocation;
 import com.intellij.psi.PsiElement;
+import com.intellij.psi.util.PsiTreeUtil;
 import com.intellij.usageView.UsageViewTypeLocation;
 import com.intellij.util.concurrency.annotations.RequiresReadLock;
 import org.elixir_lang.psi.*;
@@ -17,7 +18,7 @@ import java.util.List;
 
 import static org.elixir_lang.psi.call.name.Function.DEFSTRUCT;
 import static org.elixir_lang.psi.call.name.Module.KERNEL;
-import static org.elixir_lang.psi.impl.PsiElementImplKt.stripAccessExpression;
+import static org.elixir_lang.psi.impl.QuotableKeywordListImplKt.keywordElements;
 import static org.elixir_lang.psi.impl.call.CallImplKt.confirms;
 import static org.elixir_lang.psi.impl.call.CallImplKt.finalArguments;
 import static org.elixir_lang.psi.impl.call.CallImplKt.finalArity;
@@ -48,6 +49,27 @@ public class Structure extends Element<Call> {
                 confirms(call, KERNEL, DEFSTRUCT);
     }
 
+    /** Whether {@code element} is one of the {@link #fields} of the {@code defstruct} around it. */
+    @RequiresReadLock
+    static boolean isField(PsiElement element) {
+        Call call = PsiTreeUtil.getParentOfType(element, Call.class);
+
+        return call != null && is(call) && fields(call).contains(element);
+    }
+
+    /** The elements {@code defstruct} takes its fields from: an atom for a name alone, a pair for one with a default. */
+    @RequiresReadLock
+    private static List<PsiElement> fields(Call defstruct) {
+        PsiElement[] finalArguments = finalArguments(defstruct);
+
+        assert finalArguments != null;
+        assert finalArguments.length == 1;
+
+        List<PsiElement> fields = keywordElements(finalArguments[0]);
+
+        return fields != null ? fields : List.of();
+    }
+
     /*
      * Constructors
      */
@@ -67,35 +89,13 @@ public class Structure extends Element<Call> {
      */
     @Override
     public TreeElement @NotNull [] getChildren() {
-        PsiElement[] finalArguments = finalArguments(navigationItem);
         List<TreeElement> childList = new ArrayList<>();
 
-        assert finalArguments != null;
-        assert finalArguments.length == 1;
-
-        PsiElement finalArgument = finalArguments[0];
-
-        if (finalArgument instanceof QuotableKeywordList) {
-            addDefaultValueByField(childList, (QuotableKeywordList) finalArgument);
-        } else if (finalArgument instanceof ElixirAccessExpression) {
-            PsiElement accessExpressionChild = stripAccessExpression(finalArgument);
-
-            if (accessExpressionChild instanceof ElixirList list) {
-                PsiElement[] listChildren = list.getChildren();
-
-                for (PsiElement listChild : listChildren) {
-                    if (listChild instanceof QuotableKeywordList) {
-                        addDefaultValueByField(childList, (QuotableKeywordList) listChild);
-                    } else if (listChild instanceof ElixirAccessExpression) {
-                        PsiElement listChildAccessExpressionChild = stripAccessExpression(listChild);
-
-                        if (listChildAccessExpressionChild instanceof ElixirAtom) {
-                            childList.add(
-                                    new Field(this, (ElixirAtom) listChildAccessExpressionChild)
-                            );
-                        }
-                    }
-                }
+        for (PsiElement field : fields(navigationItem)) {
+            if (field instanceof QuotableKeywordPair fieldDefaultValuePair) {
+                childList.add(new FieldWithDefaultValue(this, fieldDefaultValuePair));
+            } else if (field instanceof ElixirAtom atom) {
+                childList.add(new Field(this, atom));
             }
         }
 
@@ -116,17 +116,5 @@ public class Structure extends Element<Call> {
                 qualifiedName.getLocation(),
                 qualifiedName.getName()
         );
-    }
-
-    /*
-     * Private Instance Methods
-     */
-
-    private void addDefaultValueByField(List<TreeElement> treeElementList, QuotableKeywordList defaultValueByField) {
-        List<QuotableKeywordPair> fieldDefaultValuePairs = defaultValueByField.quotableKeywordPairList();
-
-        for (QuotableKeywordPair fieldDefaultValuePair : fieldDefaultValuePairs) {
-            treeElementList.add(new FieldWithDefaultValue(this, fieldDefaultValuePair));
-        }
     }
 }

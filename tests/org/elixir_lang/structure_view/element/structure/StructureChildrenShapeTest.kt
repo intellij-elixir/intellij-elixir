@@ -29,6 +29,14 @@ class StructureChildrenShapeTest : LightTestCase() {
                 throwable.stackTrace.take(3).joinToString(" <- ") { "${it.className}.${it.methodName}(${it.fileName}:${it.lineNumber})" }
         }
 
+    fun testFieldsInParenthesesAreTheFieldsWithoutThem() {
+        for (fields in listOf("[:a, b: 1]", "[(:a), b: 1]", "[((:a)), b: 1]", "([:a, b: 1])", "(([(:a), b: (1)]))")) {
+            myFixture.configureByText("fields.ex", "defmodule A do\n  defstruct $fields\nend\n")
+
+            assertEquals(fields, listOf("defmodule A", "%A{}", "a: nil", "b: 1"), names().drop(1))
+        }
+    }
+
     fun testAFilesCallsInParenthesesAreItsChildren() {
         for (call in listOf("defmodule A do\nend", "defimpl P, for: A do\nend", "defprotocol P do\nend", "quote do\nend", "some_macro do\nend")) {
             val children = listOf(call, "($call)", "(($call))").map { source ->

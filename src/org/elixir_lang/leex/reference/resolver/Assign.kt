@@ -19,16 +19,20 @@ import org.elixir_lang.psi.*
 import org.elixir_lang.psi.Modular.callDefinitionClauseCallFoldWhile
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.StubBased
+import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.impl.KeywordEntry
+import org.elixir_lang.psi.impl.call.CallImpl
 import org.elixir_lang.psi.impl.call.CallImpl.isPipe
 import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.call.keywordArgumentEntries
 import org.elixir_lang.psi.impl.childExpressionsFoldWhile
+import org.elixir_lang.psi.impl.isOutermostQualifiableAlias
 import org.elixir_lang.psi.impl.keywordOptions
 import org.elixir_lang.psi.impl.quotedAtomValue
-import org.elixir_lang.psi.impl.stripAccessExpression
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
+import org.elixir_lang.psi.impl.withAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.*
 import org.elixir_lang.psi.stub.index.AllName
 import org.elixir_lang.util.AccumulatorContinue
@@ -100,11 +104,11 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
     private fun resolveInCallDefinitionClauseExpression(
         assign: Assign,
         incompleteCode: Boolean,
-        expression: PsiElement,
+        element: PsiElement,
         initial: List<ResolveResult>
     ): AccumulatorContinue<List<ResolveResult>> =
-        when (expression) {
-            is ElixirAccessExpression, is ElixirStabBody, is ElixirTuple -> {
+        when (val expression = element.stripAccessExpressionAndParentheses()) {
+            is ElixirStabBody, is ElixirTuple -> {
                 expression.childExpressionsFoldWhile(
                     forward = false,
                     initial = initial
@@ -263,10 +267,9 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
     ): AccumulatorContinue<List<ResolveResult>>? =
         call.finalArguments()?.let { arguments ->
             val socketAccumulatorContinue = if (SOCKET.startsWith(assign.name)) {
-                // Piped in when an argument is missing
-                val socket = if (arguments.size == call.resolvedFinalArity()) arguments[0] else call.parent
-
-                resolveSocket(assign, incompleteCode, socket, initial)
+                SyntacticCall.firstPrimaryArgument(call)
+                    ?.let { resolveSocket(assign, incompleteCode, it, initial) }
+                    ?: AccumulatorContinue(initial, true)
             } else {
                 AccumulatorContinue(initial, true)
             }
@@ -291,7 +294,7 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
 
     /** The entries `assign/2` names in [assigns]: a map's keyword keys, or else [call]'s keyword options. */
     private fun assign2Entries(call: Call, assigns: PsiElement): List<KeywordEntry> =
-        (assigns.stripAccessExpression() as? ElixirMapOperation)
+        (assigns.stripAccessExpressionAndParentheses() as? ElixirMapOperation)
             ?.let { MapEntries(it.mapArguments) }
             ?.takeUnless { it.isUpdate }
             ?.values
@@ -301,12 +304,10 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
 
     private fun resolveInAtomArgument(
         assign: Assign,
-        expression: PsiElement,
+        argument: PsiElement,
         initial: List<ResolveResult>
     ): List<ResolveResult> =
-        when (expression) {
-            is ElixirAccessExpression -> resolveInAtomArgument(assign, expression.stripAccessExpression(), initial)
-
+        when (val expression = argument.stripAccessExpressionAndParentheses()) {
             is ElixirAtom -> initial + listOfNotNull(nameResult(assign, quotedAtomValue(expression), expression))
 
             // A key that is not an atom names no assign
@@ -327,8 +328,8 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
         PsiSearchHelper.getInstance(project).processElementsWithWord(
             { element, _ ->
                 // The start of a longer alias refers to its own module, but the call names the longer one.
-                if (element is QualifiableAlias && element.parent !is QualifiableAlias && element.reference?.isReferenceTo(viewModule) == true) {
-                    liveComponentCall(element.parent)?.let(calls::add)
+                if (element is QualifiableAlias && element.isOutermostQualifiableAlias() && element.reference?.isReferenceTo(viewModule) == true) {
+                    liveComponentCall(element.withAccessExpressionAndParentheses().parent)?.let(calls::add)
                 }
 
                 true
@@ -346,7 +347,7 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
 
     private tailrec fun liveComponentCall(element: PsiElement): Call? =
         when (element) {
-            is Arguments, is ElixirMatchedParenthesesArguments, is ElixirAccessExpression -> liveComponentCall(element.parent)
+            is Arguments, is ElixirMatchedParenthesesArguments -> liveComponentCall(element.parent)
             is Call -> element.takeIf(::isLiveComponentCall)
             else -> null
         }
@@ -387,10 +388,14 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
     private tailrec fun resolveSocket(
         assign: Assign,
         incompleteCode: Boolean,
-        expression: PsiElement,
+        element: PsiElement,
         initial: List<ResolveResult>
-    ): AccumulatorContinue<List<ResolveResult>> =
-        when (expression) {
+    ): AccumulatorContinue<List<ResolveResult>> {
+        val expression = element.stripAccessExpressionAndParentheses()
+        val piped = (expression as? Call)?.let(CallImpl::valuePipedInto)
+        if (piped != null) return resolveSocket(assign, incompleteCode, piped, initial)
+
+        return when (expression) {
             // Only `|>` pipes: any other arrow is a call
             is Arrow if expression.isPipe() -> {
                 val leftOperand = expression.leftOperand()
@@ -427,6 +432,7 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
             // Anything else is not a socket; keep looking
             else -> AccumulatorContinue(initial, true)
         }
+    }
 
     private fun resolveSocketAsOtherNamedElement(
         assign: Assign,
@@ -506,10 +512,10 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
     private fun resolveInToRendered(
         assign: Assign,
         incompleteCode: Boolean,
-        expression: PsiElement,
+        element: PsiElement,
         initial: List<ResolveResult>
     ): AccumulatorContinue<List<ResolveResult>> =
-        when (expression) {
+        when (val expression = element.stripAccessExpressionAndParentheses()) {
             is ElixirStabBody -> {
                 expression.childExpressionsFoldWhile(forward = false, initial = initial) { child, accumulator ->
                     resolveInToRendered(assign, incompleteCode, child, accumulator)
@@ -656,11 +662,11 @@ object Assign : ResolveCache.PolyVariantResolver<ReferenceAssign> {
     private fun resolveMyself(
         assign: Assign,
         incompleteCode: Boolean,
-        expression: PsiElement,
+        element: PsiElement,
         initial: List<ResolveResult>
     ): AccumulatorContinue<List<ResolveResult>> =
-        when (expression) {
-            is ElixirAccessExpression, is ElixirList, is ElixirStabBody, is ElixirTuple -> {
+        when (val expression = element.stripAccessExpressionAndParentheses()) {
+            is ElixirList, is ElixirStabBody, is ElixirTuple -> {
                 expression.childExpressionsFoldWhile(forward = false, initial = initial) { child, accumulator ->
                     resolveMyself(assign, incompleteCode, child, accumulator)
                 }

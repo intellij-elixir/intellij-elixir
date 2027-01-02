@@ -1,5 +1,6 @@
 package org.elixir_lang.leex.reference.resolver
 
+import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.psi.PsiManager
 import com.intellij.psi.PsiPolyVariantReference
@@ -138,6 +139,27 @@ class AssignTest : ExpanderSettingTestCase() {
     fun testTheSocketPipedInIsTheVariablePipedFrom() =
         assertSocket("socket |> track() |> assign(:a, 1)", "socket) do", "socket")
 
+    fun testAnAssignInParenthesesResolves() {
+        for (assignment in listOf("(assign(socket, :a, 1))", "((assign(socket, :a, 1)))", "assign(socket, (:a), 1)", "assign(socket, ([a: 1]))")) {
+            assertAssigns(assignment, "a")
+            deleteLiveView()
+        }
+    }
+
+    fun testAnAssignInParenthesesPipedIntoResolves() {
+        for (assignment in listOf("socket |> (assign(:a, 1))", "socket |> ((assign(:a, 1)))", "socket |> (track() |> assign(:a, 1))")) {
+            assertAssigns(assignment, "a")
+            deleteLiveView()
+        }
+    }
+
+    fun testTheSocketPipedIntoParenthesesIsTheVariablePipedFrom() {
+        for (assignment in listOf("socket |> (assign(:a, 1))", "socket |> ((assign(:a, 1)))", "socket |> (track() |> assign(:a, 1))")) {
+            assertSocket(assignment, "socket) do", "socket")
+            deleteLiveView()
+        }
+    }
+
     /** Only `|>` pipes: any other arrow is the call that gives the socket. */
     fun testTheSocketPipedInFromAnotherArrowIsThatCall() =
         assertSocket("socket ~> track() |> assign(:a, 1)", "socket ~>", "socket ~> track()")
@@ -187,6 +209,11 @@ class AssignTest : ExpanderSettingTestCase() {
         assertNotNull("`$read` holds no `@`", atOperation)
 
         return (atOperation!!.reference as PsiPolyVariantReference).multiResolve(false)
+    }
+
+    /** So that the next [resolveInMount] in a test can write them. */
+    private fun deleteLiveView() = WriteAction.runAndWait<Throwable> {
+        myFixture.findFileInTempDir("lib/app_web/live").delete(this)
     }
 
     private fun assertInnerContentPut(path: String) {
