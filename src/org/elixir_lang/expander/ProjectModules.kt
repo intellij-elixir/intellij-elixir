@@ -955,6 +955,11 @@ internal class ProjectModules(private val project: Project) {
     fun sourceOf(asker: PsiFile, atom: String, beam: VirtualFile): VirtualFile? =
         heldCopies(asker, atom).let { it.chosen.asSequence() + it.fallback }.firstOrNull { it.virtualFile == beam }?.source
 
+    /** Each `.beam` Elixir may load of [atom] for [asker] whose library or SDK attaches [source] for it. */
+    @RequiresReadLock
+    fun beamsOf(asker: PsiFile, atom: String, source: VirtualFile): List<VirtualFile> =
+        heldCopies(asker, atom).chosen.filter { it.source == source }.map { it.virtualFile }
+
     /** The files of the copies Elixir loads of [atom] for [asker]. Needs no [Inputs], as the choice is made from the roots. */
     @RequiresReadLock
     fun loadedFrom(asker: PsiFile, atom: String): Set<VirtualFile> = heldCopies(asker, atom).chosen.mapTo(HashSet()) { it.virtualFile }

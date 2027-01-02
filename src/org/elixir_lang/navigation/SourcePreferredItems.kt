@@ -22,7 +22,6 @@ fun PsiElement.isDecompiled(): Boolean = containingFile.originalFile is BeamFile
  */
 class SourcePreferredItems {
     fun add(callback: Callback) {
-        // currently we don't decompile callbacks, so no need to check
         callbackList.add(callback)
     }
 

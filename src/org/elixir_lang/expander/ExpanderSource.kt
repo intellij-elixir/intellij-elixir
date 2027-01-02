@@ -288,20 +288,17 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     }
 
     /**
-     * The [callbacks] of [name] that a `@callback` declares, with an [Uncertain.MODULE] gap for one only a `.beam` lists,
-     * unless one of [found], what the link names beside them, is written for it, as a protocol's `def` is.
+     * The [callbacks] of [name], without one only a `.beam` lists where one of [found], what the link names beside them,
+     * is written for it, as a protocol's `def` is.
      */
     private fun linkedCallbacks(at: At, located: ProjectModules.Located, module: String, name: String, found: List<Defined>): List<Defined> {
-        val (listed, written) = callbacks(at, located, module, name).partition { it.declaration.declared is Declared.Compiled }
         val inSource = found.map(Defined::declaration).filter { it.declared is Declared.Source }
-        val placed = listed.map(Defined::declaration).all { callback ->
-            val entry = callback.identity()
+
+        return callbacks(at, located, module, name).filterNot { (callback) ->
+            val entry = callback.identity().takeIf { callback.declared is Declared.Compiled }
 
             entry != null && inSource.any { it.writesEntry(entry, callback.capabilities.compileTime, public = true) }
         }
-        if (!placed) at.gap(Uncertain.MODULE)
-
-        return written
     }
 
     /**

@@ -8,6 +8,7 @@ import com.intellij.openapi.progress.ProgressManager
 import org.elixir_lang.NameArity
 import org.elixir_lang.beam.BeamReader
 import org.elixir_lang.beam.ReadResult
+import org.elixir_lang.beam.chunk.debug_info.TypeDefinitions
 import org.elixir_lang.beam.chunk.debug_info.v1.elixir_erl.V1
 import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.AbstractCodeCompileOptions
 import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.abstract_code_compiler_options.abstract_code.Attribute
@@ -221,38 +222,26 @@ internal object LoadedModules {
      * [ModuleExports.Behaviour.Unreadable].
      */
     private fun callbacks(reader: BeamReader): ModuleExports.Behaviour {
-        val (callbacks, optional) = when (val info = (reader.debugInfoResult as? ReadResult.Present)?.value) {
-            is V1 -> info.typeSpecifications?.let { specifications ->
-                val callbacks = specifications.callbacks
-                val optional = specifications.optionalCallbacks
+        val callbacks = TypeDefinitions.callbacks(reader).map { NameArity(it.function, it.arity.toInt()) }
+        if (callbacks.isEmpty()) return ModuleExports.Behaviour.Unreadable
 
-                Pair(
-                    (0 until callbacks.size()).map { callbacks[it] }.map { NameArity(it.function, it.arity.toInt()) },
-                    (0 until optional.size()).map { optional[it] }.map { NameArity(it.name, it.arity) },
-                )
+        val optional = when (val info = reader.debugInfo) {
+            is V1 -> info.typeSpecifications?.optionalCallbacks?.let { optional ->
+                (0 until optional.size()).map { optional[it] }.map { NameArity(it.name, it.arity) }
             }
-            is AbstractCodeCompileOptions -> info.abstractCode?.let { forms ->
-                Pair(
-                    attributes(forms, "callback").mapNotNull { callback -> (callback as? OtpErlangTuple)?.let { formNameArity(it.elementAt(0)) } },
-                    // The Erlang compiler leaves out a list that holds anything else (`erl_internal:get_optional_callbacks/1`).
-                    attributes(forms, "optional_callbacks").flatMap { list ->
-                        (list as? OtpErlangList)?.map(::formNameArity)?.takeUnless { null in it }?.filterNotNull().orEmpty()
-                    },
-                )
+            // The Erlang compiler leaves out a list that holds anything else (`erl_internal:get_optional_callbacks/1`).
+            is AbstractCodeCompileOptions -> info.abstractCode?.let(::optionalCallbackLists)?.flatMap { list ->
+                (list as? OtpErlangList)?.map(::formNameArity)?.takeUnless { null in it }?.filterNotNull().orEmpty()
             }
             else -> null
-        } ?: return ModuleExports.Behaviour.Unreadable
-
-        return if (callbacks.isEmpty()) {
-            ModuleExports.Behaviour.Unreadable
-        } else {
-            ModuleExports.Behaviour.Callbacks(callbacks, ModuleExports.OptionalCallbacks.Known(optional))
         }
+
+        return ModuleExports.Behaviour.Callbacks(callbacks, ModuleExports.OptionalCallbacks.Known(optional.orEmpty()))
     }
 
-    /** The value of each `{attribute, _, name, value}` of [forms] with [name]. */
-    private fun attributes(forms: OtpErlangList, name: String): List<OtpErlangObject> =
-        forms.filterIsInstance<OtpErlangTuple>().mapNotNull(Attribute::from).filter { it.name == name }.mapNotNull(Attribute::value)
+    /** The value of each `-optional_callbacks` of [forms]. */
+    private fun optionalCallbackLists(forms: OtpErlangList): List<OtpErlangObject> =
+        forms.filterIsInstance<OtpErlangTuple>().mapNotNull(Attribute::from).filter { it.name == "optional_callbacks" }.mapNotNull(Attribute::value)
 
     /** `{name, arity}`'s name and arity. */
     private fun formNameArity(term: OtpErlangObject): NameArity? =

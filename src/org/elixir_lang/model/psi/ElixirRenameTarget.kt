@@ -6,6 +6,7 @@ import com.intellij.refactoring.rename.api.RenameTarget
 import com.intellij.refactoring.rename.api.RenameValidationResult
 import com.intellij.refactoring.rename.api.RenameValidator
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.model.psi.callback.Callback
 import org.elixir_lang.model.psi.function.FunctionSymbol
 
 /**
@@ -21,7 +22,7 @@ import org.elixir_lang.model.psi.function.FunctionSymbol
 interface ElixirRenameTarget : ElixirSymbolWithUsages, RenameTarget {
     override fun createPointer(): Pointer<out ElixirRenameTarget>
 
-    /** Why a rename at this use renames nothing, as no function it names can be called there, or `null`. */
+    /** Why a rename at this use is refused, or `null`. */
     fun useRefusal(): String? = null
 
     /** Why [newName] is not a name this symbol can take, or `null` when it is. */
@@ -46,14 +47,13 @@ interface ElixirRenameTarget : ElixirSymbolWithUsages, RenameTarget {
 
     override fun validator(): RenameValidator {
         val refusal = ReadAction.computeBlocking<String?, Throwable> {
-            val closure = renameClosure()
+            val closure by lazy(LazyThreadSafetyMode.NONE) { renameClosure() }
 
             useRefusal()?.let { "${presentation().presentableText} cannot be renamed: $it" }
                 ?: declarationRefusal(this)?.let { "$targetName cannot be renamed: it is $it" }
-                ?: closure.members.firstNotNullOfOrNull { declarationRefusal(it) }
-                    ?.let {
-                        "$targetName cannot be renamed: a function renamed with it is $it"
-                    }
+                ?: closure.members
+                    .firstNotNullOfOrNull { (it as? Callback)?.implementationRefusal() ?: declarationRefusal(it)?.let { where -> "is $where" } }
+                    ?.let { "$targetName cannot be renamed: a function renamed with it $it" }
                 ?: delegationRefusal()?.takeIf { closure.gainsAs != null }?.let { "$targetName cannot be renamed: $it" }
                 ?: closure.gainingAs.firstNotNullOfOrNull { it.delegation.delegationRefusal() }
                     ?.let { "$targetName cannot be renamed: a function renamed with it delegates without `as:`, and $it" }

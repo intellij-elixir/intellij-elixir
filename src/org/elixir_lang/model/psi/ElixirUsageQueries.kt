@@ -231,6 +231,10 @@ internal object ElixirUsageQueries {
         target: ElixirSymbolWithUsages,
         searchScope: SearchScope
     ): List<Query<out Usage>> {
+        val compiledFile = target.compiledFile
+        // A search that leaves out the `.beam` reads nothing of its decompiled text, which the EDT may not build.
+        if (compiledFile != null && !UsageScope.holds(searchScope, compiledFile)) return usageQueries(project, target, searchScope)
+
         val queries = mutableListOf<Query<out Usage>>()
         queries += ElixirDirectUsageQuery(
             ElixirPsiUsage.create(
@@ -251,7 +255,7 @@ internal object ElixirUsageQueries {
         // the same per-symbol queries against a LocalSearchScope over the decompiled mirror: a
         // LocalSearchScope makes searchWord scan the given PSI text directly (no index), so the in-memory
         // mirror's occurrences are found.
-        val compiledFile = target.compiledFile ?: return queries
+        if (compiledFile == null) return queries
         // The decompiled mirror to scan (the same cached instance whether `target.file` arrived as the
         // compiled file or as the mirror restored through the pointer - `getMirror()` caches it).
         val mirror = compiledFile.decompiledPsiFile

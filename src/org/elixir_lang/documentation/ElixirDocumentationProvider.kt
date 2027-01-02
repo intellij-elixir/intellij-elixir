@@ -18,6 +18,7 @@ import org.elixir_lang.beam.chunk.beam_documentation.docs.documented.Hidden
 import org.elixir_lang.beam.chunk.beam_documentation.docs.documented.MarkdownByLanguage
 import org.elixir_lang.beam.chunk.beam_documentation.docs.documented.None
 import org.elixir_lang.beam.psi.BeamFileImpl
+import org.elixir_lang.code_insight.completion.OfferedCallback
 import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.declaration.DefinedStruct
 import org.elixir_lang.declaration.Feature
@@ -229,6 +230,7 @@ internal class ElixirDocumentationProvider : DocumentationProvider {
         element: PsiElement?
     ): PsiElement? =
         (`object` as? ModuleVariants.OfferedModule)?.let { module -> element?.let(module::element) }
+            ?: (`object` as? OfferedCallback)?.attribute()
             ?: ((`object` as? SmartPsiElementPointer<*>)?.element as? ModuleVariants.NamespaceSegment)?.navigationElement
             ?: super.getDocumentationElementForLookupItem(psiManager, `object`, element)
 

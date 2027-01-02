@@ -2,7 +2,9 @@ package org.elixir_lang.beam.chunk.debug_info
 
 import org.elixir_lang.beam.BeamReader
 import org.elixir_lang.beam.chunk.debug_info.v1.elixir_erl.V1 as ElixirErlV1
+import org.elixir_lang.beam.chunk.debug_info.v1.elixir_erl.v1.type_specifications.Callback
 import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.AbstractCodeCompileOptions
+import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.abstract_code_compiler_options.abstract_code.Attributes
 import org.elixir_lang.beam.chunk.debug_info.v1.erl_abstract_code.abstract_code_compiler_options.abstract_code.attribute.Type
 import org.elixir_lang.beam.decompiler.ReservedTypeName
 import org.elixir_lang.beam.type.VisibilityNameArity
@@ -60,14 +62,23 @@ object TypeDefinitions {
 
     /**
      * The `-type`, `-opaque` and `-nominal` forms of the debug info of the `.beam` that [reader] reads, or null when
-     * none can be read: the module's own abstract code, or the specs `elixir_erl` writes, which are Erlang abstract
-     * forms too. Debug info that is absent (`none`), of another shape, or without a `-module` form (Core Erlang's `[]`)
-     * is not read.
+     * none can be read.
      */
-    private fun typeForms(reader: BeamReader): List<Type>? =
+    private fun typeForms(reader: BeamReader): List<Type>? = attributes(reader)?.types
+
+    /** The callbacks the debug info of the `.beam` that [reader] reads declares, in its order; none where it can't be read. */
+    fun callbacks(reader: BeamReader): List<Callback> =
+        attributes(reader)?.callbacks.orEmpty()
+
+    /**
+     * The attribute forms of the debug info of the `.beam` that [reader] reads, or null when they can't be read: the
+     * module's own abstract code, or the specs `elixir_erl` writes, which are Erlang abstract forms too. Debug info that
+     * is absent (`none`), of another shape, or without a `-module` form (Core Erlang's `[]`) is not read.
+     */
+    private fun attributes(reader: BeamReader): Attributes? =
         when (val debugInfo = reader.debugInfo) {
-            is AbstractCodeCompileOptions -> debugInfo.attributes.takeIf { it.module != null }?.types
-            is ElixirErlV1 -> debugInfo.typeSpecificationAttributes?.types
+            is AbstractCodeCompileOptions -> debugInfo.attributes.takeIf { it.module != null }
+            is ElixirErlV1 -> debugInfo.typeSpecificationAttributes
             else -> null
         }
 

@@ -17,6 +17,10 @@ class FunctionTest : UnitTestCase() {
     fun testLocalCaptureOfAReservedWord() =
         assertEquals("&unquote(:after)/1", string(function(OtpErlangAtom("after"), OtpErlangLong(1))))
 
+    /** Erlang: `fun '.'/2`. `&./2` is a syntax error. */
+    fun testLocalCaptureOfADot() =
+        assertEquals("&unquote(:.)/2", string(function(OtpErlangAtom("."), OtpErlangLong(2))))
+
     /** Erlang: `fun '+'/2`, `fun '&&'/2` */
     fun testLocalCaptureOfAnOperatorIsWrittenBare() {
         assertEquals("&+/2", string(function(OtpErlangAtom("+"), OtpErlangLong(2))))

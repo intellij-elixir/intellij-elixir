@@ -302,7 +302,7 @@ class Panel(private val typeSpecificationTree: Tree, project: Project) : JPanel(
 
     private fun optionalCallbackString(optionalCallback: OptionalCallback): String =
             optionalCallbackStringByOptionalCallback.computeIfAbsent(optionalCallback) {
-                "${it.name}: ${it.arity}"
+                "${it.nameArity.name}: ${it.nameArity.arity}"
             }
 
     private fun specificationsModuleString(specifications: Specifications, debugInfo: V1): String {

@@ -11,6 +11,7 @@ abstract class MacroString(val attribute: Attribute): ToMacroString {
     companion object {
         fun from(attributes: Attributes, attribute: Attribute): MacroString? =
                 Spec.from(attribute) ?:
+                Callback.from(attribute) ?:
                 Type.from(attributes, attribute)
     }
 }

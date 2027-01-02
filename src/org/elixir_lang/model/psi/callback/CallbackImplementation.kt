@@ -1,12 +1,10 @@
 package org.elixir_lang.model.psi.callback
 
-import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Arity
 import org.elixir_lang.NameArity
 import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
-import org.elixir_lang.declaration.Behaviour
 import org.elixir_lang.declaration.CandidateSource
 import org.elixir_lang.declaration.Capabilities
 import org.elixir_lang.declaration.Feature
@@ -19,7 +17,6 @@ import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.scope.call_definition_clause.Declarations
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
-import org.elixir_lang.reference.resolver.Module as ModuleResolver
 
 /**
  * Whether a definition implements a `@callback` or `@macrocallback`, decided here and nowhere else.
@@ -52,9 +49,11 @@ internal object CallbackImplementation {
     @RequiresReadLock
     fun implementedCallbacks(definition: BeamCallDefinition, arities: List<Arity>): List<Implemented> {
         val macro = implementsMacros(definition.capabilities) ?: return emptyList()
-        val behaviours = sourceFor(Feature.BEHAVIOURS).behaviours(definition).distinctBy { it.name }.map { it.name to definitions(it).flatMap(BehaviourCallbacks::of) }
+        val name = definition.nameArityInterval.name
+        val behaviours = sourceFor(Feature.BEHAVIOURS).behaviours(definition).distinctBy { it.name }
+            .map { it.name to BehaviourCallbacks.of(listOf(it), setOf(name)) }
 
-        return arities.map { NameArity(definition.nameArityInterval.name, it) }.flatMap { nameArity ->
+        return arities.map { NameArity(name, it) }.flatMap { nameArity ->
             behaviours.mapNotNull { (behaviour, callbacks) ->
                 callbacks.filter { it.declaration.declaresEntry(nameArity, macro) }
                     .takeIf(List<*>::isNotEmpty)
@@ -62,11 +61,6 @@ internal object CallbackImplementation {
             }
         }
     }
-
-    /** What the name of [behaviour] resolves to where it is looked up. */
-    @RequiresReadLock
-    private fun definitions(behaviour: Behaviour): List<PsiElement> =
-        ModuleResolver.resolvePreferred(behaviour.from, behaviour.name, incompleteCode = false, inScope = false).map { it.element }
 
     /** Whether what [clause] itself defines implements [callback]. */
     @RequiresReadLock
@@ -83,15 +77,10 @@ internal object CallbackImplementation {
     private fun matched(signatures: List<Signature>, within: Call): List<Callback> {
         if (signatures.isEmpty()) return emptyList()
 
-        return sourceFor(Feature.BEHAVIOURS).behaviours(within)
-            .asSequence()
-            .flatMap(::definitions)
-            .filterIsInstance<Call>()
-            .distinct()
-            .flatMap(BehaviourCallbacks::written)
+        return BehaviourCallbacks.of(sourceFor(Feature.BEHAVIOURS).behaviours(within), signatures.mapTo(HashSet(), Signature::name))
             .flatMap(BehaviourCallbacks.Entry::callbacks)
             .filter { callback -> signatures.any { it.matches(callback) } }
-            .toList()
+            .map(Callback::implemented)
     }
 
     /**

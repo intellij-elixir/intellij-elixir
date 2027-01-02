@@ -4,6 +4,7 @@ import com.intellij.codeInsight.highlighting.actions.HighlightUsagesAction
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiFile
+import com.intellij.psi.PsiManager
 import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.search.LocalSearchScope
 import com.intellij.psi.util.PsiTreeUtil
@@ -22,7 +23,10 @@ import org.elixir_lang.declaration.CandidateSource
 import org.elixir_lang.declaration.Use
 import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.declaration.underTheAssertionKey
+import org.elixir_lang.documentation.CompiledBuild
+import org.elixir_lang.documentation.ElixirDocumentationProvider
 import org.elixir_lang.documentation.LIBRARY_SOURCE
+import org.elixir_lang.documentation.addCompiledLibrary
 import org.elixir_lang.documentation.addCompiledSource
 import org.elixir_lang.documentation.quickDocumentationAtCaret
 import org.elixir_lang.expander.ExpanderSourceRows.locationOf
@@ -519,6 +523,50 @@ class NavigationHeldTest : LegSdkFixtureTestCase() {
             val options = RenameOptions(TextOptions(commentStringOccurrences = false, textOccurrences = false), LocalSearchScope(myFixture.file))
             renameTargets().forEach { target -> buildQuery(project, target, options).findAll() }
         }
+
+    fun testHighlightUsagesInFileOnTheEdtAtAnImplementationOfACompiledCallbackBuildsNoText() =
+        assertTheEdtBuildsNoTextOfABehaviour { myFixture.highlightUsagesInFileByAction() }
+
+    fun testTheRenameDialogsValidatorOnTheEdtAtAnImplementationOfACompiledCallbackBuildsNoText() =
+        assertTheEdtBuildsNoTextOfABehaviour { (renameTargets().single() as ElixirRenameTarget).validator() }
+
+    fun testInPlaceRenamesSearchOnTheEdtAtAnImplementationOfACompiledCallbackBuildsNoText() =
+        assertTheEdtBuildsNoTextOfABehaviour {
+            val options = RenameOptions(TextOptions(commentStringOccurrences = false, textOccurrences = false), LocalSearchScope(myFixture.file))
+            buildQuery(project, renameTargets().single(), options).findAll()
+        }
+
+    /** Completion holds the behaviour's `.beam` for a callback it offers, and reads its text only when asked for its docs. */
+    fun testOfferingACompiledCallbackBuildsNoText() =
+        assertTheEdtBuildsNoTextOfABehaviour(head = "def g<caret>") {
+            assertContainsElements(myFixture.shownLookup().items.map { it.lookupString }, "go")
+        }
+
+    /** As a popup kept open over the list, such as Quick Definition's, asks for each item it moves to. */
+    fun testAskingForTheElementOfAnOfferedCompiledCallbackBuildsNoText() =
+        assertTheEdtBuildsNoTextOfABehaviour(head = "def g<caret>") {
+            val item = myFixture.shownLookup().items.single { it.lookupString == "go" }
+
+            assertNull(ElixirDocumentationProvider().getDocumentationElementForLookupItem(PsiManager.getInstance(project), item.`object`, myFixture.file))
+        }
+
+    /**
+     * [gesture] on the EDT as the IDE has it, at [head] in a module of the behaviour `Ruled`, which has no source, builds
+     * no decompiled text. At the head of an implementation its target is the callback.
+     */
+    private fun assertTheEdtBuildsNoTextOfABehaviour(head: String = "def <caret>go(x), do: x", gesture: () -> Unit) {
+        val beam = myFixture.addCompiledLibrary("defmodule Ruled do\n  @callback go(term) :: term\nend\n", CompiledBuild("Ruled"))
+            .findChild("Elixir.Ruled.beam")!!
+        add("a.ex", "defmodule A do\n  @behaviour Ruled\n\n  ${head.replace("<caret>", "")}\nend\n")
+        myFixture.caret("lib/a.ex", head)
+        held(myFixture.file)
+        // Held, as the text goes with it.
+        val compiled = read { PsiManager.getInstance(project).findFile(beam)!! }
+
+        assertEquals("", inTheBackground { underTheAssertionKey(myFixture.testRootDisposable, gesture) }.second)
+        assertNull(read { holder.builtMirror(compiled.virtualFile) })
+        if (head.contains(", do:")) assertEquals("[Callback(Ruled.go/1, macro=false)]", renameTargets().toString())
+    }
 
     /**
      * [gesture] at the caret in [marked] in `a.ex`, [text], beside [others] (each a `lib/` path and its text), on the EDT

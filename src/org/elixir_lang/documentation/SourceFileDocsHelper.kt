@@ -3,7 +3,6 @@ package org.elixir_lang.documentation
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
-import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Module
 import org.elixir_lang.NameArity
@@ -250,13 +249,14 @@ object SourceFileDocsHelper {
             val written = function
                 .map { if (it in standing) it.documentation else it.documentation.copy(doc = null) }
                 .reduce(FetchedDocs.FunctionOrMacroDocumentation::merge)
-            val callbacks = implementedCallbacks(function).groupBy { it }.map { (callback, declared) ->
-                ImplementedCallback(callback.moduleName, NameArity(callback.name, callback.arity), declared.mapNotNull(::attribute))
-            }
 
             return implementing(
                 kept.then(function, written).documentation,
-                callbacks,
+                callbacks = {
+                    implementedCallbacks(function).groupBy { it }.map { (callback, declared) ->
+                        ImplementedCallback(callback.moduleName, NameArity(callback.name, callback.arity), declared.mapNotNull(Callback::attribute))
+                    }
+                },
                 refused = function.own.any { it.implemented == false },
                 kept.hides(function),
                 targetHasDocs
@@ -294,11 +294,6 @@ object SourceFileDocsHelper {
                 )
             }
 
-    /** The `@callback` that declares [callback]. */
-    @RequiresReadLock
-    private fun attribute(callback: Callback): AtUnqualifiedNoParenthesesCall<*>? =
-        PsiTreeUtil.getParentOfType(callback.file.findElementAt(callback.range.startOffset), AtUnqualifiedNoParenthesesCall::class.java)
-
     /**
      * Of [attributes], each declaring the same callback, the one whose docs are shown for it, with those docs: the first
      * with a doc, else the first that isn't `@doc false`, as two may be in branches of which only one runs. `null` where
@@ -321,27 +316,28 @@ object SourceFileDocsHelper {
     ) {
         val behaviour: String = Module.inspect(behaviour)
 
-        /** The docs to show for it, `null` where it is `@doc false` or no source declares it. */
+        /** The docs to show for it, `null` where it is `@doc false` or they aren't known. */
         val docs: FetchedDocs.CallbackDocumentation? = documentedCallback(attributes)?.second
 
-        /** Whether [docs] says what docs it has: a callback that no source declares may have some. */
+        /** Whether [docs] says what docs it has: a callback whose `@callback` isn't found may have some. */
         val docsKnown: Boolean = attributes.isNotEmpty()
     }
 
     /**
      * [documentation], of a function that implements [callbacks], with each of them named, unless an `@impl false`
-     * [refused] them all. The first [docs][ImplementedCallback.docs] of theirs stand in where [hides] lets them,
-     * unless [targetHasDocs]; where none do, the function is hidden if [hides] says so, unless one whose docs aren't
-     * known might have stood in.
+     * [refused] them all: they are then not read, as that may decompile a behaviour. The first
+     * [docs][ImplementedCallback.docs] of theirs stand in where [hides] lets them, unless [targetHasDocs]; where none do,
+     * the function is hidden if [hides] says so, unless one whose docs aren't known might have stood in.
      */
+    @RequiresReadLock
     internal fun implementing(
         documentation: FetchedDocs.FunctionOrMacroDocumentation,
-        callbacks: List<ImplementedCallback>,
+        callbacks: () -> List<ImplementedCallback>,
         refused: Boolean,
         hides: Kept.Hides,
         targetHasDocs: () -> Boolean = { false }
     ): FetchedDocs.FunctionOrMacroDocumentation {
-        val implemented = if (refused) emptyList() else callbacks
+        val implemented = if (refused) emptyList() else callbacks()
         val standIn = if (hides.standsIn) {
             implemented.firstNotNullOfOrNull { callback ->
                 callback.docs?.let { FetchedDocs.FunctionOrMacroDocumentation.StandIn(shownName(documentation.module, callback.nameArity), callback.behaviour, it) }

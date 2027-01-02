@@ -68,10 +68,15 @@ fun CodeInsightTestFixture.quickDocumentationOf(project: Project, lookupElement:
     documentationTargetOf(project, lookupElement)?.let(::renderedDocumentation)
 
 /** The target the platform offers first for completion's popup on [lookupElement]. */
-private fun CodeInsightTestFixture.documentationTargetOf(project: Project, lookupElement: LookupElement): DocumentationTarget? =
-    IdeDocumentationTargetProvider.getInstance(project)
-        .documentationTargets(editor, file, lookupElement)
-        .firstOrNull()
+private fun CodeInsightTestFixture.documentationTargetOf(project: Project, lookupElement: LookupElement): DocumentationTarget? {
+    val editor = editor
+    val file = file
+
+    // Off the EDT, as the popup asks.
+    return readOnPooledThread {
+        IdeDocumentationTargetProvider.getInstance(project).documentationTargets(editor, file, lookupElement).firstOrNull()
+    }
+}
 
 /** The Ctrl+hover text for the target at the caret. */
 @Suppress("OverrideOnly", "UnstableApiUsage")
