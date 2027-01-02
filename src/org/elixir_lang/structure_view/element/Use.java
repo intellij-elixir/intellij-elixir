@@ -37,6 +37,22 @@ public class Use extends Element<Call> {
     }
 
     /**
+     * Whether this stands in code that it brought in itself, as where the `__using__` of a module quotes a `use` of
+     * that module.
+     */
+    public boolean bringsItselfIn() {
+        Modular ancestor = modular;
+
+        while (ancestor instanceof org.elixir_lang.structure_view.element.modular.Use(Use use)) {
+            if (use.navigationItem.equals(navigationItem)) return true;
+
+            ancestor = use.modular;
+        }
+
+        return false;
+    }
+
+    /**
      * Returns the children of the tree element.
      *
      * @return the children.

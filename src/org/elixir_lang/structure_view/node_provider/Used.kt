@@ -7,21 +7,17 @@ import com.intellij.ide.util.treeView.smartTree.ActionPresentation
 import com.intellij.ide.util.treeView.smartTree.ActionPresentationData
 import com.intellij.ide.util.treeView.smartTree.TreeElement
 import com.intellij.openapi.actionSystem.Shortcut
-import com.intellij.psi.PsiFile
+import com.intellij.psi.PsiElement
 import com.intellij.util.IncorrectOperationException
 import org.elixir_lang.NameArity
-import org.elixir_lang.psi.ElixirAccessExpression
-import org.elixir_lang.psi.QualifiableAlias
+import org.elixir_lang.psi.Alias
 import org.elixir_lang.psi.Using
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.call.body
 import org.elixir_lang.psi.impl.call.finalArguments
-import org.elixir_lang.psi.impl.stripAccessExpression
-import org.elixir_lang.psi.impl.writtenReference
 import org.elixir_lang.structure_view.element.*
 import org.elixir_lang.structure_view.element.modular.Module
 import org.jetbrains.annotations.NonNls
-import java.util.*
 
 class Used : FileStructureNodeProvider<TreeElement>, ActionShortcutProvider {
     override fun getActionIdForShortcut(): String = "FileStructurePopup"
@@ -78,79 +74,25 @@ class Used : FileStructureNodeProvider<TreeElement>, ActionShortcutProvider {
                 .associateBy { NameArity(it.name(), it.arity) }
 
         private fun provideNodesFromChild(child: TreeElement): Collection<TreeElement> {
-            var nodes: MutableCollection<TreeElement>? = null
+            // `use <ALIAS>` calls `__using__/1` with no argument that could select a clause
+            val use = (child as? Use)?.takeIf { it.call().finalArguments()?.size == 1 } ?: return emptyList()
 
-            if (child is Use) {
-                val finalArguments = child.call().finalArguments()!!
+            if (use.bringsItselfIn()) return emptyList()
 
-                if (finalArguments.size == 1) {
-                    val firstFinalArgument = finalArguments[0]
-
-                    if (firstFinalArgument is ElixirAccessExpression) {
-                        val accessExpressionChild = firstFinalArgument.stripAccessExpression()
-
-                        if (accessExpressionChild is QualifiableAlias) {
-                            val reference = accessExpressionChild.writtenReference()
-
-                            if (reference != null) {
-                                var ancestor = reference.resolve()
-
-                                while (ancestor != null && ancestor !is PsiFile) {
-                                    if (ancestor is Call) {
-                                        val call = ancestor
-
-                                        if (org.elixir_lang.psi.Module.`is`(call)) {
-                                            /* `use <ALIAS>` calls `__using__/1` with no argument that could select
-                                               a clause, and a head without a body runs nothing. */
-                                            val matchingClause = Using.definersReadFor(child.call(), call)
-                                                .filterIsInstance<Call>()
-                                                .filter { org.elixir_lang.psi.CallDefinitionClause.`is`(it) }
-                                                .singleOrNull { it.body() != null }
-                                                ?.let { CallDefinitionClause.fromCall(it) }
-
-                                            if (matchingClause != null) {
-                                                val callDefinitionClauseChildren = matchingClause.children
-                                                val length = callDefinitionClauseChildren.size
-
-                                                if (length > 0) {
-                                                    val lastCallDefinitionClauseChild =
-                                                        callDefinitionClauseChildren[length - 1]
-
-                                                    if (lastCallDefinitionClauseChild is Quote) {
-                                                        val injectedQuote =
-                                                            lastCallDefinitionClauseChild.used(child)
-                                                        val injectedQuoteChildren = injectedQuote.children
-                                                        nodes = ArrayList(injectedQuoteChildren.size)
-
-                                                        for (injectedQuoteChild in injectedQuoteChildren) {
-                                                            if (injectedQuoteChild !is Overridable) {
-                                                                nodes.add(injectedQuoteChild)
-                                                            }
-                                                        }
-
-                                                        break
-                                                    }
-                                                }
-                                            }
-                                        } else {
-                                            break
-                                        }
-                                    }
-
-                                    ancestor = ancestor.parent
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (nodes == null) {
-                nodes = mutableListOf()
-            }
-
-            return nodes
+            return Alias.modularsNamedBy(use.call())
+                .mapNotNull { quoted(use, it) }
+                .flatMap { it.used(use).children.toList() }
         }
+
+        /** The `quote` that ends the one `__using__` of [modular] that [use] reads; a head without a body runs nothing. */
+        private fun quoted(use: Use, modular: PsiElement): Quote? =
+            Using.definersReadFor(use.call(), modular)
+                .filterIsInstance<Call>()
+                .filter { org.elixir_lang.psi.CallDefinitionClause.`is`(it) }
+                .singleOrNull { it.body() != null }
+                ?.let { CallDefinitionClause.fromCall(it) }
+                ?.children
+                ?.lastOrNull() as? Quote
 
         fun provideNodesFromChildren(children: Collection<TreeElement>): Collection<TreeElement> =
             children.flatMap { provideNodesFromChild(it) }

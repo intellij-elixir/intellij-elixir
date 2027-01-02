@@ -157,14 +157,14 @@ open class Module(protected val parent: Modular?, call: Call) : Element<Call>(ca
                     }
                 }
 
-                val useCollection = HashSet<TreeElement>(useSet.size)
-                useCollection.addAll(useSet)
-                val nodesFromUses = Used.provideNodesFromChildren(useCollection)
-                val useFunctionByNameArity = Used.functionByNameArity(nodesFromUses)
+                // What a `use` brings in is read only to mark the functions here that override it
+                if (functionByNameArity.isNotEmpty()) {
+                    val useFunctionByNameArity = Used.functionByNameArity(Used.provideNodesFromChildren(useSet))
 
-                for ((useNameArity, useFunction) in useFunctionByNameArity) {
-                    if (useFunction.isOverridable) {
-                        functionByNameArity[useNameArity]?.override = true
+                    for ((useNameArity, useFunction) in useFunctionByNameArity) {
+                        if (useFunction.isOverridable) {
+                            functionByNameArity[useNameArity]?.override = true
+                        }
                     }
                 }
 
