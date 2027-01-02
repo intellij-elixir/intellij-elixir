@@ -26,40 +26,6 @@ class SourcePreferredItems {
         callbackList.add(callback)
     }
 
-    fun add(callDefinition: CallDefinition) {
-        val modularName = callDefinition.modularName()
-        val callDefinitionByArityByName =
-            callDefinitionListByArityByNameByModularName.computeIfAbsent(modularName) { mutableMapOf() }
-        val callDefinitionListByArity =
-            callDefinitionByArityByName.computeIfAbsent(callDefinition.name()) { mutableMapOf() }
-
-        callDefinitionListByArity.compute(callDefinition.arity) { _, currentCallDefinitionList ->
-            if (currentCallDefinitionList != null) {
-                if (currentCallDefinitionList.isDecompiled()) {
-                    if (callDefinition.isDecompiled()) {
-                        // collect all decompiled for all environments
-                        currentCallDefinitionList.add(callDefinition)
-                        currentCallDefinitionList
-                    } else {
-                        // prefer source over all decompiled
-                        mutableListOf(callDefinition)
-                    }
-                } else {
-                    if (callDefinition.isDecompiled()) {
-                        // ignore decompiled when there is source
-                        currentCallDefinitionList
-                    } else {
-                        // collect all source
-                        currentCallDefinitionList.add(callDefinition)
-                        currentCallDefinitionList
-                    }
-                }
-            } else {
-                mutableListOf(callDefinition)
-            }
-        }
-    }
-
     fun add(callDefinitionHead: CallDefinitionHead) {
         val callDefinition = callDefinitionHead.callDefinition
         val modularName = callDefinition.modularName()
@@ -169,7 +135,6 @@ class SourcePreferredItems {
                     beamModuleListByName.values.flatten() +
                     beamTypeDefinitionListByName.values.flatten() +
                     callDefinitionClauseListByArityByNameByModularName.values.flatMap { listByArityByName -> listByArityByName.values.flatMap { it.values.flatten() } } +
-                    callDefinitionListByArityByNameByModularName.values.flatMap { listByArityByName -> listByArityByName.values.flatMap { it.values.flatten() } } +
                     beamCallDefinitionListByArityByNameByModularName.values.flatMap { listByArityByName ->
                         listByArityByName.values.flatMap { it.values.flatten() }
                     } +
@@ -240,8 +205,6 @@ class SourcePreferredItems {
         }
     }
 
-    private val callDefinitionListByArityByNameByModularName =
-        mutableMapOf<ModularName, MutableMap<Name, MutableMap<Arity, MutableList<CallDefinition>>>>()
     private val callDefinitionClauseListByArityByNameByModularName =
         mutableMapOf<ModularName, MutableMap<Name, MutableMap<Arity, MutableList<CallDefinitionClause>>>>()
     private val callDefinitionHeadListByArityByNameByModularName =
@@ -257,7 +220,6 @@ class SourcePreferredItems {
 
 private fun Any.isDecompiled(): Boolean =
     when (this) {
-        is CallDefinition -> isDecompiled()
         is CallDefinitionClause -> isDecompiled()
         is CallDefinitionHead -> isDecompiled()
         is Module -> isDecompiled()

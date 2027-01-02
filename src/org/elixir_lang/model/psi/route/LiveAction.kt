@@ -144,7 +144,7 @@ internal object LiveAction {
         val arguments = clause.stabParenthesesSignature?.parenthesesArguments
             ?: clause.stabNoParenthesesSignature?.noParenthesesArguments?.noParenthesesOneArgument
 
-        return (arguments as? Arguments)?.arguments()?.singleOrNull()?.let(CallDefinitionHead::stripGuard)
+        return (arguments as? Arguments)?.arguments()?.singleOrNull()?.let(CallDefinitionHead::strip)
     }
 
     /** What the map pattern [map] matches the live action with. */

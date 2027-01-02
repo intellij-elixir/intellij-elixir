@@ -22,8 +22,25 @@ class FunctionByNameArity(size: Int, treeElementList: MutableList<TreeElement>, 
         }
 
     @RequiresReadLock
-    fun addDelegationToTreeElementList(delegationCall: Call) =
-            addToTreeElementList(Delegation(modular, delegationCall))
+    fun addDelegationToTreeElementList(delegationCall: Call) {
+        val delegation = Delegation(modular, delegationCall)
+
+        for (head in Delegation.heads(delegationCall)) {
+            val (name, arityInterval) = CallDefinitionHead.nameArityInterval(head, ResolveState.initial()) ?: continue
+            // A splice leaves the arities open, so the head is shown at the number of arguments it writes.
+            val arities = if (arityInterval.maximum != null) {
+                arityInterval.closed()
+            } else {
+                listOf(CallDefinitionHead.writtenParameters(head).orEmpty().size)
+            }
+
+            for (arity in arities) {
+                delegation.definition(putNew(NameArity(name, arity)).apply { head(head) })
+            }
+        }
+
+        treeElementList.add(delegation)
+    }
 
     @RequiresReadLock
     fun addSpecificationToCallDefinition(moduleAttributeDefinition: Call) {
@@ -42,26 +59,5 @@ class FunctionByNameArity(size: Int, treeElementList: MutableList<TreeElement>, 
         } else {
             super.addToTreeElementList(callDefinition)
         }
-    }
-
-    @RequiresReadLock
-    private fun addHeadToCallDefinition(call: Call): CallDefinition {
-        val name = CallDefinitionHead.nameArityInterval(call, ResolveState.initial())?.name ?: call.functionName()!!
-        val arity = call.resolvedFinalArity()
-        val nameArity = NameArity(name, arity)
-
-        return putNew(nameArity).apply {
-            head(call)
-        }
-    }
-
-    @RequiresReadLock
-    private fun addToTreeElementList(delegation: Delegation) {
-        for (head in delegation.callDefinitionHeadCallList()) {
-            val callDefinition = addHeadToCallDefinition(head)
-            delegation.definition(callDefinition)
-        }
-
-        treeElementList.add(delegation)
     }
 }

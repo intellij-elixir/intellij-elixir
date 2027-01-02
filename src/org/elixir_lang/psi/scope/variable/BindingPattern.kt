@@ -8,7 +8,6 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.expander.isSpecialFormName
 import org.elixir_lang.heex.TemplateBindings
 import org.elixir_lang.psi.CallDefinitionClause
-import org.elixir_lang.psi.ElixirAccessExpression
 import org.elixir_lang.psi.ElixirAnonymousFunction
 import org.elixir_lang.psi.ElixirBitString
 import org.elixir_lang.psi.ElixirBlockItem
@@ -273,7 +272,7 @@ object BindingPattern {
         return when (val holder = clauses.parent) {
             is ElixirBlockItem -> holder.blockIdentifier.text == "after"
             is ElixirParentheticalStab ->
-                (holder.parent.let { if (it is ElixirAccessExpression) it.parent else it } as? QuotableKeywordPair)
+                (holder.withAccessExpressionAndParentheses().parent as? QuotableKeywordPair)
                     ?.hasKeywordKey("after") == true
             else -> false
         }

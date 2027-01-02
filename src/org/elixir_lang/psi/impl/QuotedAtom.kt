@@ -23,6 +23,7 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Function.UNQUOTE
 import org.elixir_lang.psi.call.name.Function.__MODULE__
 import org.elixir_lang.psi.impl.call.finalArguments
+import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 
 /**
@@ -133,11 +134,14 @@ fun moduleAttributeAtom(atIdentifier: ElixirAtIdentifier): String? {
     return AtomName.of(atIdentifier)
 }
 
-/** The call [atOperation] applies to, through parentheses around one expression, when an identifier names it. */
+/**
+ * The call [atOperation] applies to, through parentheses around one expression, when an identifier names it. `null` for
+ * the head of `defmacro @expr`, which defines `@/1`.
+ */
 @RequiresReadLock
 fun moduleAttributeCall(atOperation: AtOperation): Call? =
     (atOperation.operand()?.stripAccessExpressionAndParentheses() as? Call)
-        ?.takeIf { it.functionNameElement() is ElixirIdentifier }
+        ?.takeIf { it.functionNameElement() is ElixirIdentifier && DeclaringForm.named(atOperation) == null }
 
 /** The [moduleAttributeCall] of [atOperation] where it reads the attribute: `@limit(3)`, with an argument, sets it. */
 @RequiresReadLock
@@ -166,7 +170,7 @@ internal fun headAtomQuotable(head: PsiElement): Quotable? {
     val stripped = CallDefinitionHead.strip(head)
 
     return if (stripped is Call && stripped.functionName() == UNQUOTE) {
-        stripped.primaryArguments()?.singleOrNull()?.stripAccessExpression()
+        stripped.primaryArguments()?.singleOrNull()?.stripAccessExpressionAndParentheses()
             ?.takeIf { it is ElixirAtom || it is ElixirAtomKeyword }
     } else {
         CallDefinitionHead.nameIdentifier(head)

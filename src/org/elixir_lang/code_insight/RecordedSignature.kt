@@ -57,7 +57,6 @@ import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.moduleAttributeAtom
 import org.elixir_lang.psi.impl.moduleAttributeRead
 import org.elixir_lang.psi.impl.quotedAtomValue
-import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.impl.writtenReference
 import org.elixir_lang.psi.operation.Infix
@@ -285,7 +284,7 @@ class RecordedSignature(
 
         /** The fields `defexception` is given as [fields], written or held by an `@name`, where they are a literal list. */
         private fun fields(fields: PsiElement): Array<OtpErlangObject>? {
-            val written = (attributeValue(fields) ?: fields).stripAccessExpression()
+            val written = (attributeValue(fields) ?: fields).stripAccessExpressionAndParentheses()
 
             return ((written as? Quotable)?.quote() as? OtpErlangList)?.elements()
         }
@@ -451,7 +450,7 @@ private fun registeredToAccumulate(name: String, write: PsiElement, use: PsiElem
  * literal keyword list whose `accumulate:`, where it has one, is `false`.
  */
 private fun mayAccumulate(registration: Call): Boolean {
-    val options = (registration.finalArguments()?.lastOrNull()?.stripAccessExpression() as? Quotable)
+    val options = (registration.finalArguments()?.lastOrNull()?.stripAccessExpressionAndParentheses() as? Quotable)
         ?.quote() as? OtpErlangList
         ?: return true
     val pairs = options.elements().map { element ->
@@ -481,7 +480,7 @@ private class Simplifier(private val module: String?, head: PsiElement) {
 
     /** `simplify_arg/3`, or `null` where it names the argument by a module the plugin cannot name. */
     fun argument(element: PsiElement): Simplified? {
-        val stripped = element.stripAccessExpression()
+        val stripped = element.stripAccessExpressionAndParentheses()
 
         // Only a default's text is shown, so it is read from the PSI rather than quoted.
         if (stripped is Infix && stripped.isDefaultArgument()) {
@@ -530,10 +529,9 @@ private class Simplifier(private val module: String?, head: PsiElement) {
 
     /** The value [element], written data, evaluates to: an alias names the module its `alias` gives it. */
     private fun value(element: PsiElement): Value? {
-        val stripped = element.stripAccessExpression()
-        val quoted = (stripped as? Quotable)?.quote() ?: return null
+        val quoted = (element as? Quotable)?.quote() ?: return null
         val aliased = quoted.takeIf { it.isCall("__aliases__") }
-            ?.let { ((stripped as? QualifiableAlias)?.writtenReference()?.resolve() as? CanonicallyNamed)?.canonicalName() }
+            ?.let { ((element as? QualifiableAlias)?.writtenReference()?.resolve() as? CanonicallyNamed)?.canonicalName() }
 
         return aliased?.let(Module::atom)?.let(::atom) ?: value(quoted)
     }

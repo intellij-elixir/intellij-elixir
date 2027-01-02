@@ -8,11 +8,9 @@ import org.elixir_lang.ArityRange
 import org.elixir_lang.declaration.ArityKnowledge
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Module
-import org.elixir_lang.psi.impl.ElixirPsiImplUtil
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.impl.written
 import org.elixir_lang.psi.operation.InMatch
-import org.elixir_lang.psi.operation.Operation
 
 /** The most arguments a function can take: `MAX_ARG` in OTP's `erl_vm.h`. */
 internal const val MAX_ARITY: Arity = 255
@@ -145,25 +143,15 @@ fun ArityKnowledge.arityInterval(): ArityInterval? =
         ArityKnowledge.Unknown -> null
     }
 
-/**
- * Whether the given element presents a default argument (with `\\` in it.
- *
- * @receiver an argument to a [Call]
- * @return `true` if in match operation with `\\` operator; otherwise, `false`.
- */
-internal fun PsiElement.isDefaultArgument(): Boolean {
-    var defaultArgument = false
+private const val DEFAULT_OPERATOR = "\\\\"
 
-    if (this is InMatch) {
-        val operation = this as Operation
+/** The `name \\ default` this argument of a [Call] is; `null` where it has no default. */
+internal fun PsiElement.defaultArgument(): InMatch? =
+    (stripAccessExpressionAndParentheses() as? InMatch)
+        ?.takeIf { it.operator().text.trim { char -> char <= ' ' } == DEFAULT_OPERATOR }
 
-        if (operation.operator().text.trim { it <= ' ' } == ElixirPsiImplUtil.DEFAULT_OPERATOR) {
-            defaultArgument = true
-        }
-    }
-
-    return defaultArgument
-}
+/** Whether this argument of a [Call] has a default. */
+internal fun PsiElement.isDefaultArgument(): Boolean = defaultArgument() != null
 
 /** Whether the given element is an `unquote_splicing`, which may stand for any number of arguments. */
 internal fun PsiElement.isUnquoteSplicingArgument(): Boolean =

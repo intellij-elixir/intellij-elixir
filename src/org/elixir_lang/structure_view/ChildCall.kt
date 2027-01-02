@@ -5,6 +5,7 @@ import com.intellij.psi.ResolveState
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.Or
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 import org.elixir_lang.structure_view.element.CallDefinitionSpecification
@@ -206,5 +207,5 @@ object ChildCall {
     }
 
     private fun orOperandCalls(or: Or): List<Call> =
-        listOfNotNull(or.leftOperand() as? Call, or.rightOperand() as? Call)
+        listOfNotNull(or.leftOperand(), or.rightOperand()).map { it.stripAccessExpressionAndParentheses() }.filterIsInstance<Call>()
 }

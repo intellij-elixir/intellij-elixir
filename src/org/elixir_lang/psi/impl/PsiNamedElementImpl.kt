@@ -166,23 +166,11 @@ object PsiNamedElementImpl {
      */
     @RequiresReadLock
     @JvmStatic
-    fun unquoteName(named: PsiElement, name: Name): Name = if (named is Call && UNQUOTE == name) {
-        val primaryArguments = named.primaryArguments()
-
-        if (primaryArguments != null && primaryArguments.size == 1) {
-            val primaryArgument = primaryArguments[0]!!
-
-            primaryArgument
-                .let { it as? ElixirAccessExpression }
-                ?.children
-                ?.singleOrNull()
-                ?.let { it as? ElixirAtom }
-                ?.let(::quotedAtomValue)
-                ?: "${name}(${primaryArgument.text})"
+    fun unquoteName(named: PsiElement, name: Name): Name =
+        if (named is Call && UNQUOTE == name) {
+            headAtomValue(named)
+                ?: named.primaryArguments()?.singleOrNull()?.let { "$name(${it.stripAccessExpressionAndParentheses().text})" }
         } else {
             null
-        }
-    } else {
-        null
-    } ?: name
+        } ?: name
 }

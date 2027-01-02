@@ -3,11 +3,12 @@ package org.elixir_lang.structure_view.element
 import org.elixir_lang.junit.LightTestCase
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.structure_view.element.Delegation.Companion.callDefinitionHeadCallList
+import org.elixir_lang.structure_view.element.Delegation.Companion.heads
 import org.elixir_lang.structure_view.structureViewElements
+import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.util.PsiTreeUtil
 
-// If Delegation.is accepts a call, reading its head list must not throw - callDefinitionHeadCallList()
+// If Delegation.is accepts a call, reading its head list must not throw - heads()
 // is also on the variable-resolution path, not just the structure view.
 class DelegationShapeTest : LightTestCase() {
     private data class Shape(val label: String, val source: String)
@@ -20,7 +21,7 @@ class DelegationShapeTest : LightTestCase() {
             .filter { call -> Delegation.`is`(call) }
             .firstNotNullOfOrNull { call ->
                 try {
-                    callDefinitionHeadCallList(call)
+                    heads(call)
                     null
                 } catch (throwable: Throwable) {
                     "${shape.label}: ${throwable.javaClass.name}: ${throwable.message} @ " +
@@ -52,6 +53,28 @@ class DelegationShapeTest : LightTestCase() {
             emptyList<String>(),
             failures,
         )
+    }
+
+    fun testHeadsInParenthesesAreTheHeadsWithoutThem() {
+        for (written in listOf("foo(a)", "(foo(a))", "((foo(a)))", "[foo(a)]", "[(foo(a))]", "([foo(a)])", "([((foo(a)))])")) {
+            myFixture.configureByText("heads.ex", "defmodule A do\n  defdelegate $written, to: B\nend\n")
+
+            val delegation = PsiTreeUtil.findChildrenOfType(myFixture.file, Call::class.java).single { Delegation.`is`(it) }
+
+            assertEquals(written, listOf("foo(a)"), heads(delegation).map { it.text })
+        }
+    }
+
+    fun testWhatADelegationsHeadTakesIsItsParameter() {
+        for (written in listOf("foo(a, b)", "a + b", "(a + b)", "[a + b]")) {
+            myFixture.configureByText("parameters.ex", "defmodule A do\n  defdelegate $written, to: B\nend\n")
+
+            val resolved = PsiTreeUtil.findChildrenOfType(myFixture.file, Call::class.java)
+                .filter { it.text in listOf("a", "b") }
+                .map { call -> (call.reference as PsiPolyVariantReference).multiResolve(false).map { it.element === call } }
+
+            assertEquals(written, listOf(listOf(true), listOf(true)), resolved)
+        }
     }
 
     /** `append_first: :true` and `:"true"` are `append_first: true`: the atom is the same. */

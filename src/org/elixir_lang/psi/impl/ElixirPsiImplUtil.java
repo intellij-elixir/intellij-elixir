@@ -55,7 +55,6 @@ import static org.elixir_lang.psi.impl.PsiElementImplKt.stripAccessExpressionAnd
 // The rawtypes and unused paramteters are needed to confirm to the generated parser codes API.
 @SuppressWarnings({"rawtypes", "unused"})
 public class ElixirPsiImplUtil {
-    public static final String DEFAULT_OPERATOR = "\\\\";
     public static final Key<PsiElement> ENTRANCE = new Key<>("ENTRANCE");
 
     public static final TokenSet ADDITION_OPERATOR_TOKEN_SET = TokenSet.create(ElixirTypes.ADDITION_OPERATOR, ElixirTypes.SUBTRACTION_OPERATOR);

@@ -24,6 +24,7 @@ import org.elixir_lang.expander.ExpanderThreads
 import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.call.finalArguments
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.Type
 import org.elixir_lang.structure_view.element.Callback
 
@@ -122,6 +123,6 @@ class OfferedSignature internal constructor(
         private fun callbackParameters(call: Call): List<String>? =
             Callback.head(call)
                 ?.finalArguments()
-                ?.map { argument -> (argument as? Type)?.leftOperand()?.text ?: argument.text }
+                ?.map { argument -> (argument.stripAccessExpressionAndParentheses() as? Type)?.leftOperand()?.text ?: argument.text }
     }
 }

@@ -34,12 +34,63 @@ class ParenthesizedExpressionTest : PlatformTestCase() {
         }
     }
 
+    fun testADefaultArgument() {
+        for (parameter in pairs("a \\\\ 1")) {
+            assertReached("defmodule Uses do\n  def «=f»($parameter), do: a\n\n  USES\nend\n", "«f»()", "«f»(2)", "Uses.«f»()")
+        }
+    }
+
+    /** As `Kernel` writes `defmacro @expr` (Elixir v1.20.4 `kernel.ex:3711`). */
+    fun testAnOperatorMacrosParameter() {
+        for (parameter in pairs("expr")) {
+            myFixture.assertGoesTo(
+                listOf("defmacro @$parameter when is_atom(expr) do"),
+                "defmodule Uses do\n  @expr 1\n\n  defmacro @$parameter when is_atom(expr) do\n    [expr]\n  end\nend\n",
+                "is_atom(<caret>expr)",
+                "[<caret>expr]",
+            )
+        }
+    }
+
+    fun testADefinitionsUnquotedAtom() {
+        for (name in pairs(":«=f»")) {
+            assertReached("defmodule Uses do\n  def unquote($name)(), do: 1\n\n  USES\nend\n", "«f»()", "Uses.«f»()")
+        }
+    }
+
+    fun testADelegationsHead() {
+        for (head in pairs("f(a)")) {
+            myFixture.assertGoesTo(
+                listOf("def f(a), do: a"),
+                "defmodule Target do\n  def f(a), do: a\nend\n\ndefmodule Uses do\n  defdelegate $head, to: (Target)\n\n" +
+                    "  def run, do: f(1)\nend\n\ndefmodule Other do\n  def run, do: Uses.f(1)\nend\n",
+                "run, do: <caret>f(",
+                "Uses.<caret>f(",
+            )
+        }
+    }
+
+    fun testADefinitionAsAStatement() {
+        for (definition in pairs("def «=f»(), do: 1")) {
+            val source = "defmodule Uses do\n  $definition\n\n  USES\nend\n"
+
+            assertReached(source, "«f»()", "Uses.«f»()")
+            assertEquals(definition, listOf("f/0", "use0/1"), definitionsInTheStructureView(source.replace("USES", "def use0(v), do: v")))
+        }
+    }
+
     fun testADefinitionAsAOneLineModulesBody() {
         for (definition in pairs("def(«=f»(), do: 1)") + "(def «=f»(), do: 1)") {
             val source = "defmodule One, do: $definition\n\ndefmodule Uses do\n  USES\nend\n"
 
             assertReached(source, "One.«f»()")
             assertEquals(definition, listOf("f/0"), definitionsInTheStructureView(source.substringBefore("\n")))
+        }
+    }
+
+    fun testRenameKeepsTheParenthesesOfADefinitionsUnquotedAtom() {
+        for (name in pairs(":«f»")) {
+            myFixture.assertRenames(MarkedSource("defmodule Uses do\n  def unquote($name)(), do: 1\n\n  def run, do: «f»()\nend\n"))
         }
     }
 

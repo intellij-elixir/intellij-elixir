@@ -20,6 +20,7 @@ import org.elixir_lang.junit.hangDump
 import org.elixir_lang.psi.ElixirFile
 import org.elixir_lang.structure_view.element.CallDefinition
 import org.elixir_lang.structure_view.element.CallDefinitionClause
+import org.elixir_lang.structure_view.element.CallDefinitionHead
 import org.elixir_lang.structure_view.element.CallDefinitionSpecification
 import org.elixir_lang.structure_view.element.EExFunctionFrom
 import org.elixir_lang.util.ElixirCoroutineService
@@ -153,6 +154,33 @@ class NavigationTest : LightTestCase() {
 
             assertNavigatesTo(definition, firstClause.value as PsiElement)
         }
+    }
+
+    fun testADelegatedFunctionNavigatesToItsHead() {
+        myFixture.configureByText(
+            "delegation_navigation.ex",
+            "defmodule M do\n  defdelegate first(a, b \\\\ 1), to: N\n  defdelegate second, to: N\nend\n"
+        )
+
+        // each is in the module and under its `defdelegate`
+        val definitions = elements().filterIsInstance<CallDefinition>().distinct()
+
+        assertEquals(listOf("first/1", "first/2", "second/0"), definitions.map { it.name })
+
+        for (definition in definitions) {
+            val head = definition.children.filterIsInstance<CallDefinitionHead>().single()
+
+            assertTrue(definition.name, definition.canNavigate() && definition.canNavigateToSource())
+            assertNavigatesTo(definition, head.value as PsiElement)
+        }
+    }
+
+    fun testAFunctionWithOnlyASpecificationDoesNotNavigate() {
+        myFixture.configureByText("only_specification.ex", "defmodule M do\n  @spec first(term) :: term\nend\n")
+
+        val definition = elements().filterIsInstance<CallDefinition>().single()
+
+        assertFalse(definition.canNavigate() || definition.canNavigateToSource())
     }
 
     fun testASpecificationNavigatesToTheNameItUnquotes() {

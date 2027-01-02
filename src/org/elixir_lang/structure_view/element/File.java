@@ -2,10 +2,11 @@ package org.elixir_lang.structure_view.element;
 
 import com.intellij.ide.util.treeView.smartTree.TreeElement;
 import com.intellij.navigation.ItemPresentation;
-import com.intellij.psi.util.PsiTreeUtil;
+import com.intellij.psi.PsiElement;
 import org.elixir_lang.psi.ElixirFile;
 import org.elixir_lang.psi.QuoteMacro;
 import org.elixir_lang.psi.call.Call;
+import org.elixir_lang.psi.impl.PsiElementImplKt;
 import org.elixir_lang.structure_view.element.modular.Implementation;
 import org.elixir_lang.structure_view.element.modular.Module;
 import org.elixir_lang.structure_view.element.modular.Protocol;
@@ -30,16 +31,10 @@ public class File extends Element<ElixirFile> {
 
     @Override
     public TreeElement @NotNull [] getChildren() {
-        Call[] calls = PsiTreeUtil.getChildrenOfType(
-                navigationItem,
-                Call.class
-        );
-        TreeElement[] children;
+        List<TreeElement> treeElementList = new ArrayList<>();
 
-        if (calls != null) {
-            List<TreeElement> treeElementList = new ArrayList<>(calls.length);
-
-            for (Call call : calls) {
+        for (PsiElement child : navigationItem.getChildren()) {
+            if (PsiElementImplKt.stripAccessExpressionAndParentheses(child) instanceof Call call) {
                 if (org.elixir_lang.psi.Implementation.is(call)) {
                     treeElementList.add(new Implementation(call));
                 } else if (org.elixir_lang.psi.Module.is(call)) {
@@ -52,13 +47,9 @@ public class File extends Element<ElixirFile> {
                     treeElementList.add(new Unknown(call));
                 }
             }
-
-            children = treeElementList.toArray(new TreeElement[0]);
-        } else {
-            children = new TreeElement[0];
         }
 
-        return children;
+        return treeElementList.toArray(new TreeElement[0]);
     }
 
     /**

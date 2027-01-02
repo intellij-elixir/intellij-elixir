@@ -111,13 +111,9 @@ open class ChooseByNameContributor(private val stubIndexKey: StubIndexKey<String
             )
             org.elixir_lang.psi.Module.`is`(call) -> getItemsFromModule(items, enclosingModularByCall, call)
             org.elixir_lang.psi.Protocol.`is`(call) -> getItemsFromProtocol(items, enclosingModularByCall, call)
-            // MUST be after modular definition one-liners don't count as call definition heads
-            CallDefinitionHead.`is`(call) -> getItemsFromCallDefinitionHead(
-                items,
-                enclosingModularByCall,
-                callDefinitionByTuple,
-                call
-            )
+            else -> CallDefinitionHead.enclosingDelegationCall(call)?.let { delegationCall ->
+                getItemsFromCallDefinitionHead(items, enclosingModularByCall, call, delegationCall)
+            }
         }
     }
 
@@ -160,46 +156,18 @@ open class ChooseByNameContributor(private val stubIndexKey: StubIndexKey<String
     private fun getItemsFromCallDefinitionHead(
         items: SourcePreferredItems,
         enclosingModularByCall: EnclosingModularByCall,
-        callDefinitionByTuple: MutableMap<CallDefinition.Tuple, CallDefinition>,
-        call: Call
+        call: Call,
+        delegationCall: Call
     ) {
-        val delegationCall = CallDefinitionHead.enclosingDelegationCall(call)
+        val modular = enclosingModularByCall.putNew(delegationCall)
 
-        if (delegationCall != null) {
-            val modular = enclosingModularByCall.putNew(delegationCall)
+        if (modular != null) {
+            val name = CallDefinitionHead.nameArityInterval(call, ResolveState.initial())?.name ?: return
+            // Delegation can't delegate macros
+            val callDefinition = CallDefinition(modular, Timed.Time.RUN, name, call.resolvedFinalArity())
 
-            if (modular != null) {
-                val callDefinitionName =
-                    CallDefinitionHead.nameArityInterval(call, ResolveState.initial())?.name ?: call.functionName()
-
-                if (callDefinitionName != null) {
-                    val callDefinitionArity = call.resolvedFinalArity()
-
-                    val tuple = CallDefinition.Tuple(
-                        modular,
-                        // Delegation can't delegate macros
-                        Timed.Time.RUN,
-                        callDefinitionName,
-                        callDefinitionArity
-                    )
-                    var callDefinition: CallDefinition? = callDefinitionByTuple[tuple]
-
-                    if (callDefinition == null) {
-                        callDefinition = CallDefinition(tuple.modular, tuple.time, tuple.name, tuple.arity)
-                        items.add(callDefinition)
-                        callDefinitionByTuple[tuple] = callDefinition
-                    }
-
-                    // Delegation is always public as import should be used for private
-                    val visibility = Visibility.PUBLIC
-
-
-                    val callDefinitionHead = CallDefinitionHead(callDefinition, visibility, call)
-                    items.add(callDefinitionHead)
-                }
-            }
-        } else {
-            error("Cannot find enclosing delegation call for CallDefinitionHead", call)
+            // Delegation is always public as import should be used for private
+            items.add(CallDefinitionHead(callDefinition, Visibility.PUBLIC, call))
         }
     }
 

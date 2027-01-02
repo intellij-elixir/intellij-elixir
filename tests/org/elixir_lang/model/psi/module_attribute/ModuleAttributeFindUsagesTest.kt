@@ -44,6 +44,29 @@ class ModuleAttributeFindUsagesTest : PlatformTestCase() {
         myFixture.assertNoNavigationAtCaret()
     }
 
+    fun testTheHeadOfAnOperatorMacroReadsNoAttribute() {
+        val source = "defmodule M do\n  @expr 1\n\n  defmacro @expr do\n    expr\n  end\n\n  def f, do: @expr\nend\n"
+
+        myFixture.configureByText("attribute.ex", source.replaceFirst("@expr", "@<caret>expr"))
+        assertEquals(1, myFixture.nonDeclarationUsageCountAtCaret(project))
+
+        myFixture.configureByText("head.ex", source.replace("defmacro @expr", "defmacro @<caret>expr"))
+        myFixture.assertShowUsagesChosenAtCaret()
+    }
+
+    fun testAnAttributeThatADefinitionTakesIsRead() {
+        for (definition in listOf(
+            "defstruct @name",
+            "defexception @name",
+            "def unquote(@name)(x), do: x",
+            "def f(x \\\\ @name), do: x",
+            "def f(x) when x == @name, do: x",
+        )) {
+            myFixture.configureByText("read.ex", "defmodule M do\n  @<caret>name 1\n\n  $definition\nend\n")
+            assertEquals(definition, 1, myFixture.nonDeclarationUsageCountAtCaret(project))
+        }
+    }
+
     @Suppress("UnstableApiUsage")
     fun testAnAttributeInAQuoteIsShownInTheModuleAroundTheQuote() {
         listOf("quote", QUOTE_WITH_OPTIONS).forEach { quote ->

@@ -46,7 +46,7 @@ tailrec fun PsiElement.selfOrEnclosingMacroCall(): Call? =
             parent.let { it as? Call }
 
         is ElixirAnonymousFunction -> {
-            val generator = when (val grandParent = parent.let { it as? ElixirAccessExpression }?.parent) {
+            val generator = when (val grandParent = withAccessExpressionAndParentheses().parent) {
                 // `defhelper = fn` in
                 //  defhelper = quote @anno do
                 //      defhelper = fn helper, vars, opts, bins, segs, trailing_slash? ->
@@ -131,19 +131,15 @@ fun PsiElement.getModuleNames(): Set<String> =
 @RequiresReadLock
 fun PsiElement.macroChildCallList(): MutableList<Call> =
     when (this) {
-        is ElixirAccessExpression -> firstChild.macroChildCallList()
         is ElixirList, is ElixirStabBody -> {
             val callList = ArrayList<Call>()
 
-            var child: PsiElement? = firstChild
-            while (child != null) {
+            for (child in childExpressions()) {
                 ProgressManager.checkCanceled()
-                if (child is Call) {
-                    callList.add(child)
-                } else if (child is ElixirAccessExpression) {
-                    callList.addAll(child.macroChildCallList())
+                when (val expression = child.stripAccessExpressionAndParentheses()) {
+                    is Call -> callList.add(expression)
+                    else -> callList.addAll(expression.macroChildCallList())
                 }
-                child = child.nextSibling
             }
 
             callList

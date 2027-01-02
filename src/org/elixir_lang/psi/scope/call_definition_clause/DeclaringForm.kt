@@ -12,13 +12,12 @@ import org.elixir_lang.declaration.Declared
 import org.elixir_lang.declaration.Form
 import org.elixir_lang.psi.CallDefinitionClause
 import org.elixir_lang.psi.ElixirAtom
-import org.elixir_lang.psi.ElixirList
 import org.elixir_lang.psi.Exception
 import org.elixir_lang.psi.arityKnowledge
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.impl.call.finalArguments
-import org.elixir_lang.psi.impl.stripAccessExpression
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.impl.writtenAtom
 import org.elixir_lang.psi.mix.Generator
 import org.elixir_lang.psi.scope.WalkProbe
@@ -205,11 +204,7 @@ object DeclaringForm {
     internal fun heads(call: Call, form: Form): List<PsiElement> =
         when (form) {
             Form.CLAUSE -> listOfNotNull(CallDefinitionClause.head(call))
-            Form.DELEGATION ->
-                when (val head = Delegation.head(call)) {
-                    is Call -> listOf(head)
-                    else -> (head?.stripAccessExpression() as? ElixirList)?.children?.filterIsInstance<Call>().orEmpty()
-                }
+            Form.DELEGATION -> Delegation.heads(call)
             Form.EEX_FUNCTION_FROM -> listOfNotNull(call.finalArguments()?.getOrNull(1)?.takeIf(::isAtom))
             Form.GENERATOR_EMBED -> listOfNotNull(call.finalArguments()?.firstOrNull()?.takeIf(::isAtom))
             Form.CALLBACK, Form.EXCEPTION -> emptyList()
@@ -227,10 +222,14 @@ object DeclaringForm {
             Form.CLAUSE, Form.EXCEPTION, Form.EEX_FUNCTION_FROM, Form.GENERATOR_EMBED -> heads(call, form)
         }
 
-    private fun isAtom(name: PsiElement): Boolean = name.stripAccessExpression() is ElixirAtom
+    private fun isAtom(name: PsiElement): Boolean = name.stripAccessExpressionAndParentheses() is ElixirAtom
 
-    /** The `defdelegate` whose head list holds [head]. */
+    /** The `defdelegate` that [head] is a head of. */
     @RequiresReadLock
-    fun delegationOf(head: SyntacticCall): SyntacticCall? =
-        head.headListOf()?.takeIf { shapedForm(it) == Form.DELEGATION }
+    fun delegationOf(head: SyntacticCall): SyntacticCall? {
+        // The stub knows most calls are no head; asking for the call round one would load its file.
+        if (head.stubbedWrittenHead() == false) return null
+
+        return head.headListOf()?.takeIf { Delegation.`is`(it) && head.isHeadOf(it) }
+    }
 }

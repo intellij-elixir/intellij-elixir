@@ -119,9 +119,11 @@ class ReservedAttributeCompletionTest : ExpanderSettingTestCase() {
     }
 
     private fun assertKeywordBodyHead() = atLanguageLevel(project, "1.18.0") {
-        myFixture.configureByText("head.ex", "defmodule M, do: @<caret>\n")
+        for (body in listOf("@<caret>", "(@<caret>)", "(@<caret>; def f, do: 1)", "(def f, do: 1; @<caret>)", "((@<caret>); def f, do: 1)")) {
+            myFixture.configureByText("head.ex", "defmodule M, do: $body\n")
 
-        assertSameElements(myFixture.shownLookupStringsOnce(), V1_18)
+            assertSameElements(body, myFixture.shownLookupStringsOnce(), V1_18)
+        }
     }
 
     private fun assertHeadOffers(elixir: String, reserved: List<String>) = atLanguageLevel(project, elixir) {

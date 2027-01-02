@@ -49,15 +49,12 @@ public abstract class Stub<Stub extends org.elixir_lang.psi.stub.call.Stub<Psi>,
     }
 
     private static boolean isDelegationCallDefinitionHead(SyntacticCall call) {
-        return CallDefinitionHead.Companion.is(call) && CallDefinitionHead.Companion.enclosingDelegationCall(call) != null;
+        return CallDefinitionHead.Companion.enclosingDelegationCall(call) != null;
     }
 
     private static boolean isEnclosableByModular(SyntacticCall call) {
         return CallDefinitionClause.is(call) ||
-                /* skip CallDefinitionHead because there can be false positives the the ancestor calls need to be
-                   checked */
                 CallDefinitionSpecification.Companion.is(call) ||
-                // skip CallDefinitionHead because it is covered by CallDefinitionClause
                 Callback.Companion.is(call);
     }
 

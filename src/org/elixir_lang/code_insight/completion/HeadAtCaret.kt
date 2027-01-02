@@ -7,14 +7,13 @@ import org.elixir_lang.declaration.Definer
 import org.elixir_lang.psi.AtOperation
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.CallDefinitionClause
-import org.elixir_lang.psi.ElixirStabBody
 import org.elixir_lang.psi.QualifiableAlias
 import org.elixir_lang.psi.__module__.currentModularAt
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.impl.call.oneLinerDoValue
+import org.elixir_lang.psi.impl.call.bodyStatements
 import org.elixir_lang.psi.impl.declaringModuleCall
 import org.elixir_lang.psi.impl.outermostEndingHere
-import org.elixir_lang.psi.impl.stripAccessExpression
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 
 /** The head of a definition the caret is in, read from the caret's [CaretContext] and the call the head belongs to. */
 internal sealed interface HeadAtCaret {
@@ -22,8 +21,7 @@ internal sealed interface HeadAtCaret {
     class ModuleName(val alias: QualifiableAlias, val call: Call) : HeadAtCaret
 
     /**
-     * An attribute's name, where its `@` form is a statement of its module's own `do` block: [name], the call holding
-     * it, `@`'s operand or, with arguments, the whole form.
+     * An attribute's name: [name], the call holding it, `@`'s operand or, with arguments, the whole form.
      */
     class Attribute(val name: Call) : HeadAtCaret
 
@@ -73,12 +71,9 @@ internal sealed interface HeadAtCaret {
             if (!PsiTreeUtil.isAncestor(formName, position, false)) return null
             val modular = currentModularAt(form) ?: return null
             val name = PsiTreeUtil.getParentOfType(position, Call::class.java) ?: return null
-            val statement = when (val parent = form.parent) {
-                is ElixirStabBody -> modular.doBlock?.stab?.stabBody == parent
-                else -> modular.oneLinerDoValue()?.stripAccessExpression() == form
-            }
+            val isStatement = modular.bodyStatements().orEmpty().any { it.stripAccessExpressionAndParentheses() === form }
 
-            return Attribute(name).takeIf { statement }
+            return Attribute(name).takeIf { isStatement }
         }
 
         /**

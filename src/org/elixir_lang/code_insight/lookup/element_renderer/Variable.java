@@ -9,6 +9,7 @@ import com.intellij.ui.JBColor;
 import org.elixir_lang.ElixirSyntaxHighlighter;
 import org.elixir_lang.Icons;
 import org.elixir_lang.model.psi.variable.VariableSymbol;
+import org.elixir_lang.psi.impl.PsiElementImplKt;
 import org.elixir_lang.psi.operation.InMatch;
 import org.elixir_lang.psi.operation.Match;
 import org.elixir_lang.reference.Callable;
@@ -102,7 +103,7 @@ public class Variable extends com.intellij.codeInsight.lookup.LookupElementRende
     @Contract(pure = true)
     @NotNull
     private PsiElement enclosingMatch(@NotNull final PsiElement ancestor) {
-        PsiElement parent = ancestor.getParent();
+        PsiElement parent = PsiElementImplKt.withAccessExpressionAndParentheses(ancestor).getParent();
 
         return parent instanceof InMatch || parent instanceof Match ? parent : ancestor;
     }
