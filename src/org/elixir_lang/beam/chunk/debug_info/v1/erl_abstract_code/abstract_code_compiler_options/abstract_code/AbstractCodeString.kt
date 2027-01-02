@@ -48,5 +48,5 @@ object AbstractCodeString {
     private fun stringToString(term: OtpErlangString): String = inspect(term)
 
     private fun stringToString(term: OtpErlangList): String =
-            "\"${term.stringValue().elixirEscape()}\""
+            "\"${term.stringValue().replace("\\", "\\\\").replace("\"", "\\\"").elixirEscape()}\""
 }
