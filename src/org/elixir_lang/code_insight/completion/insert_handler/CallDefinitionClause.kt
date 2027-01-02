@@ -20,6 +20,7 @@ import java.util.concurrent.Callable
 import org.elixir_lang.Arity
 import org.elixir_lang.code_insight.completion.OfferedSignature
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.impl.withAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.Infix
 import org.elixir_lang.util.ElixirProjectDisposable
 
@@ -72,9 +73,10 @@ class CallDefinitionClause private constructor(private val arity: Arity?) : Inse
     /** Whether the name just inserted is an operator's left operand, as `name` is in `name / x`. */
     private fun leftOperand(context: InsertionContext): Boolean {
         context.commitDocument()
-        val call = PsiTreeUtil.getParentOfType(context.file.findElementAt(context.startOffset), Call::class.java)
+        val written = PsiTreeUtil.getParentOfType(context.file.findElementAt(context.startOffset), Call::class.java)
+            ?.withAccessExpressionAndParentheses()
 
-        return call != null && (call.parent as? Infix)?.leftOperand() == call
+        return written != null && (written.parent as? Infix)?.leftOperand() == written
     }
 
     /**

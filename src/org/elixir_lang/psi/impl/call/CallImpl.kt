@@ -68,7 +68,7 @@ private fun Call.isPseudoCall(): Boolean =
         isModuleAttributeNameElement() ||
         isBuiltInSegmentOption() ||
         isSlashInCaptureNameSlashArity() ||
-        parent.isSlashInCaptureNameSlashArity() ||
+        withAccessExpressionAndParentheses().parent.isSlashInCaptureNameSlashArity() ||
         org.elixir_lang.ecto.Query.isAssoc(this)
 
 private fun Call.isBuiltInSegmentOption(): Boolean =

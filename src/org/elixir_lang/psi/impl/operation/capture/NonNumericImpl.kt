@@ -9,7 +9,7 @@ import org.elixir_lang.psi.WholeNumber
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.Named
 import org.elixir_lang.psi.impl.PsiNameIdentifierOwnerImpl
-import org.elixir_lang.psi.impl.stripAccessExpression
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.impl.toBigInteger
 import org.elixir_lang.psi.operation.Multiplication
 import org.elixir_lang.psi.operation.capture.NonNumeric
@@ -24,9 +24,9 @@ private fun WholeNumber.toArity(): Arity? = toBigInteger()?.toInt()
 private fun NonNumeric.computeReference(): PsiReference? {
     val multiplication = (strippedOperand() as? Multiplication)?.takeIf { it.arityCapture() == this } ?: return null
     val arity =
-        (InfixNormalized.rightOperand(multiplication)?.stripAccessExpression() as? WholeNumber)?.toArity()
+        (InfixNormalized.rightOperand(multiplication)?.stripAccessExpressionAndParentheses() as? WholeNumber)?.toArity()
             ?: return null
-    val nameElement = InfixNormalized.leftOperand(multiplication) as? Call ?: return null
+    val nameElement = InfixNormalized.leftOperand(multiplication)?.stripAccessExpressionAndParentheses() as? Call ?: return null
 
     return CaptureNameArity(element = this, nameElement = nameElement, arity = arity)
 }

@@ -691,6 +691,32 @@ class MfaTupleReferenceTest : ExpanderSettingTestCase() {
         "apply(__MODULE__, :<caret>f, args)"
     )
 
+    /** Four elements: Elixir reads the keywords as the last. */
+    fun testAnAtomOfATupleOfThreeAndKeywordsIsNoUse() = myFixture.assertAtEach(
+        false,
+        "defmodule M do\n  def f(x), do: x\n\n  def run, do: {__MODULE__, :f, 1, a: 2}\nend\n",
+        "{__MODULE__, :<caret>f, 1, a"
+    ) { myFixture.gtduNavigationAtCaret() is GtduNavigation.GotoDeclaration }
+
+    /** Elixir reads `{M, :f, a: 1}` as `{M, :f, [a: 1]}`, which passes one argument. */
+    fun testGoToAtAnMfaAtomBeforeKeywordsGoesToTheArityTheyPass() {
+        for (arguments in listOf("a: 1", "[a: 1]")) {
+            for ((before, after) in listOf("{__MODULE__, :" to "f, $arguments}", "apply(__MODULE__, :" to "f, $arguments)")) {
+                myFixture.assertGoesTo(
+                    listOf("def f(x), do: x"),
+                    "defmodule M do\n  def f(x), do: x\n  def f(x, y), do: {x, y}\n\n  def run, do: $before$after\nend\n",
+                    "$before<caret>$after",
+                )
+            }
+        }
+    }
+
+    fun testGoToAtAnMfaAtomThatIsMatchedGoesToItsFunction() = myFixture.assertGoesTo(
+        listOf("def f(x), do: x"),
+        "defmodule M do\n  def f(x), do: x\n\n  def run, do: {__MODULE__, name = :f, 1}\nend\n",
+        "{__MODULE__, name = :<caret>f"
+    )
+
     fun testRenameAnApplyOfAListWithATail() = myFixture.assertRenames(TAIL, "1", "2")
 
     fun testUsageViewAnApplyOfAListWithATail() = myFixture.assertUsageView(TAIL, "1", "2")

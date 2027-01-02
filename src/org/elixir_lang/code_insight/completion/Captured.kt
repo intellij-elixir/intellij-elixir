@@ -3,6 +3,7 @@ package org.elixir_lang.code_insight.completion
 import com.intellij.psi.PsiElement
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.impl.withAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.Multiplication
 import org.elixir_lang.psi.operation.capture.arityCapture
 import org.elixir_lang.psi.operation.capture.capturing
@@ -18,7 +19,8 @@ import org.elixir_lang.psi.operation.capture.capturing
 internal fun captured(element: PsiElement): Boolean {
     if ((element as? Call)?.primaryArguments()?.isNotEmpty() == true) return false
 
-    val slash = (element.parent as? Multiplication)?.takeIf { it.leftOperand() == element }
+    val written = element.withAccessExpressionAndParentheses()
+    val slash = (written.parent as? Multiplication)?.takeIf { it.leftOperand() == written }
 
     return (slash?.arityCapture(unfinished = true) ?: capturing(element)) != null
 }

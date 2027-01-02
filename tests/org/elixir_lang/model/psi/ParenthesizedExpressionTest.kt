@@ -60,6 +60,39 @@ class ParenthesizedExpressionTest : PlatformTestCase() {
         }
     }
 
+    fun testACapture() = assertReached(
+        ONE_ARGUMENT,
+        "&((«f»/1))",
+        "&«f»/(1)",
+        "&«f»/((1))",
+        "&(__MODULE__).«f»/1",
+        "&((__MODULE__).«f»/1)",
+    )
+
+    fun testACapturedNameIsNoCallWithoutArguments() = assertReached(
+        ONE_ARGUMENT.replace("USES", "def f(), do: 0\n\n  USES"),
+        *pairs("«f»").flatMap { listOf("&$it/1", "&($it/1)") }.toTypedArray(),
+    )
+
+    fun testApply() = assertReached(
+        ONE_ARGUMENT,
+        "apply(Uses, :«f», [1])",
+        "apply((Uses), :«f», [1])",
+        "apply(Uses, (:«f»), [1])",
+        "apply(Uses, ((:«f»)), [1])",
+        "apply(Uses, :«f», ([1]))",
+        "apply(((Uses)), ((:«f»)), (([1])))",
+    )
+
+    fun testAModuleFunctionArityTuple() = assertReached(
+        ONE_ARGUMENT,
+        "{Uses, :«f», 1}",
+        "{(Uses), :«f», 1}",
+        "{Uses, (:«f»), 1}",
+        "{Uses, :«f», (1)}",
+        "{((Uses)), ((:«f»)), ((1))}",
+    )
+
     fun testADefaultArgument() {
         for (parameter in pairs("a \\\\ 1")) {
             assertReached("defmodule Uses do\n  def «=f»($parameter), do: a\n\n  USES\nend\n", "«f»()", "«f»(2)", "Uses.«f»()")
@@ -151,6 +184,7 @@ class ParenthesizedExpressionTest : PlatformTestCase() {
 
     private companion object {
         const val LONG_NAME = "defmodule Long.Name do\n  def «=f»(), do: 1\nend\n"
+        const val ONE_ARGUMENT = "defmodule Uses do\n  def «=f»(a), do: a\n\n  USES\nend\n"
 
         fun pairs(expression: String): List<String> = listOf(expression, "($expression)", "(($expression))")
 

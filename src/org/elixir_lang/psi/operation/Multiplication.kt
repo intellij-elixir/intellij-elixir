@@ -7,7 +7,7 @@ import org.elixir_lang.annotator.hasNewlineBetween
 import org.elixir_lang.annotator.nextCodeLeaf
 import org.elixir_lang.psi.ElixirTypes
 import org.elixir_lang.psi.WholeNumber
-import org.elixir_lang.psi.impl.stripAccessExpression
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.infix.Normalized as InfixNormalized
 
 /**
@@ -22,8 +22,8 @@ interface Multiplication : Infix
  */
 fun Multiplication.writesArity(unfinished: Boolean = false): Boolean {
     val slash = Normalized.operator(this).node.findChildByType(ElixirTypes.DIVISION_OPERATOR) ?: return false
-    val right = InfixNormalized.rightOperand(this)?.stripAccessExpression() ?: return unfinished
-    if (right is WholeNumber) return true
+    val right = InfixNormalized.rightOperand(this) ?: return unfinished
+    if (right.stripAccessExpressionAndParentheses() is WholeNumber) return true
 
     return unfinished && hasNewlineBetween(slash.psi, right) && nextCodeLeaf(statement()).elementType !in CLOSING_BRACKETS
 }
