@@ -245,29 +245,6 @@ fun Call.macroChildCallList(): List<Call> {
 fun Call.macroChildCallSequence(): Sequence<Call> = this.macroChildCallList().asSequence()
 
 @RequiresReadLock
-@Contract(pure = true)
-fun Call.macroDefinitionClauseForArgument(): Call? {
-    var macroDefinitionClause: Call? = null
-    val parent = parent
-
-    if (parent is When) {
-        val definer = when (val grandParent = parent.parent) {
-            is ElixirNoParenthesesOneArgument -> grandParent.parent
-            is ElixirParenthesesArguments -> (grandParent.parent as? ElixirMatchedParenthesesArguments)?.parent
-            else -> null
-        }
-
-        if (definer is Call) {
-            if (CallDefinitionClause.capabilities(definer)?.quotesArguments == true) {
-                macroDefinitionClause = definer
-            }
-        }
-    }
-
-    return macroDefinitionClause
-}
-
-@RequiresReadLock
 fun Call.maybeModularNameToModulars(useCall: Call? = null): Set<PsiNamedElement> =
     when {
         __MODULE__.`is`(this) ->
