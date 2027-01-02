@@ -25,7 +25,7 @@ internal class QuotedIndex {
         val inFunction: Boolean,
         /**
          * The counter `quote` marked the alias with, or the qualifier of the call, of the one a capture dispatches, or
-         * of a struct, which picks the aliases it stored from [aliases]'s macro aliases.
+         * of a struct, or the module an `import` names, which picks the aliases it stored from [aliases]'s macro aliases.
          */
         var counter: Env.Counter?,
         var dispatch: Dispatch? = null,
@@ -185,10 +185,13 @@ internal class QuotedIndex {
 }
 
 /**
- * The counter `quote` marked [node], an alias, a call's qualifier or a struct's alias, with, where that is an alias;
- * `null` for any other node.
+ * The counter `quote` marked [node], an alias, a call's qualifier, a struct's alias or the module an `import` names,
+ * with, where that is an alias; `null` for any other node.
  */
 private fun aliasCounter(node: ElixirAst): Env.Counter? {
+    // An `import` expands its module without entering it.
+    if (isNamedCall(node, "import")) return (node as ElixirAst.Call).arguments?.firstOrNull()?.let(::aliasCounter)
+
     val alias = when {
         node !is ElixirAst.Call -> node
         isCall(node, "%", 2) -> node.arguments?.first()

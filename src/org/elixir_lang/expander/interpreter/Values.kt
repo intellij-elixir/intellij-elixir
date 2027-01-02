@@ -1234,6 +1234,9 @@ internal inline fun envFunction(term: OtpErlangObject, otherwise: () -> Nothing)
 internal fun smallInt(term: OtpErlangObject): Int? =
     (term as? OtpErlangLong)?.takeIf { it.bitLength() < Int.SIZE_BITS }?.intValue()
 
+/** [value] as an `Int`, `null` where it doesn't fit one. */
+internal fun smallInt(value: BigInteger): Int? = value.takeIf { it.bitLength() < Int.SIZE_BITS }?.toInt()
+
 /** The `Meta` of [term] where it is a `{form, Meta, args}` node, `Meta` a list; `null` where it is something else. */
 internal fun nodeMeta(term: OtpErlangObject): OtpErlangList? =
     (term as? OtpErlangTuple)?.takeIf { it.arity() == 3 }?.elementAt(1) as? OtpErlangList

@@ -4,6 +4,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiCompiledFile
 import com.intellij.psi.PsiManager
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.NameArity
 import org.elixir_lang.NameArityInterval
 import org.elixir_lang.beam.macroDefiner
 import org.elixir_lang.declaration.Capabilities
@@ -11,6 +12,8 @@ import org.elixir_lang.declaration.CompiledOrigin
 import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.declaration.Declared
 import org.elixir_lang.declaration.Definer
+import org.elixir_lang.expander.importLeavesOut
+import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.psi.arityKnowledge
 import org.elixir_lang.psi.call.MaybeExported
 import org.elixir_lang.structure_view.element.Timed.Time
@@ -63,10 +66,11 @@ interface CallDefinition : BeamSymbol, MaybeExported {
         )
 }
 
-/** `module_info/0,1` or `__info__/1`, which the compiler adds to a module and no `import` of it brings in. */
-val CallDefinition.isCompilerAdded: Boolean
-    get() = nameArityInterval.let { (name, arityInterval) ->
-        (name == "module_info" && arityInterval.minimum in 0..1) || (name == "__info__" && arityInterval.minimum == 1)
+/** Whether an `import` of this definition's module in a file at [level] leaves it out, as [importLeavesOut] decides. */
+@RequiresReadLock
+fun CallDefinition.isLeftOutByImport(level: ElixirLanguageLevel): Boolean =
+    nameArityInterval.let { (name, arityInterval) ->
+        importLeavesOut(NameArity(name, arityInterval.minimum), containingFile.virtualFile, project, level)
     }
 
 /** The definition of this origin's name and arity; a module cannot define both a function and a macro of one. */

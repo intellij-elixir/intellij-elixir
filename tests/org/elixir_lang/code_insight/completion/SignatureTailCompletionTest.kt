@@ -104,7 +104,7 @@ class SignatureTailCompletionTest : ExpanderSettingTestCase() {
     fun testTypedBeforeTheSignatureIsReadStandsWithTheExpanderOn() =
         withTheExpanderOn {
             chooseSumBeforeItIsShown()
-            typeBeforeTheSignatureIsRead("xs")
+            typeBeforeTheSignatureIsRead()
             awaitTheSignaturesRead()
 
             assertEquals("  def go, do: Sums.sum(xs)", caretLine())
@@ -125,6 +125,20 @@ class SignatureTailCompletionTest : ExpanderSettingTestCase() {
             assertEquals("  def go, do: total(list, acc)", caretLine())
         }
 
+    fun testAPipedCallChosenBeforeItIsShownInsertsItsSignatureWithoutThePipedParameterAtOnce() {
+        chooseBeforeItIsShown(PIPED_TOTALS, "total")
+
+        assertEquals("  def go, do: [1] |> total(acc)", caretLine())
+    }
+
+    fun testAPipedCallChosenBeforeItIsShownInsertsItsSignatureWithoutThePipedParameterWithTheExpanderOn() =
+        withTheExpanderOn {
+            chooseBeforeItIsShown(PIPED_TOTALS, "total")
+            awaitTheSignaturesRead()
+
+            assertEquals("  def go, do: [1] |> total(acc)", caretLine())
+        }
+
     private fun chooseSumBeforeItIsShown() = chooseBeforeItIsShown("$SUMS_PAST_THE_FIRST_ROWS\nend\n\n$USER", "sum")
 
     /** Chooses the item named [name] at `<caret>` in [text] on the EDT before its row is drawn, as a lone item is. */
@@ -134,10 +148,10 @@ class SignatureTailCompletionTest : ExpanderSettingTestCase() {
         underTheAssertionKey(testRootDisposable) { myFixture.chooseItem(null, name) }
     }
 
-    /** Types [text] at the caret in this EDT event, before the read the insert left for later can come back to it. */
-    private fun typeBeforeTheSignatureIsRead(text: String) =
+    /** Types `xs` at the caret in this EDT event, before the read the insert left for later can come back to it. */
+    private fun typeBeforeTheSignatureIsRead() =
         WriteCommandAction.runWriteCommandAction(myFixture.project) {
-            EditorModificationUtil.insertStringAtCaret(myFixture.editor, text)
+            EditorModificationUtil.insertStringAtCaret(myFixture.editor, "xs")
         }
 
     /** Waits for the read of a signature an insert left for later, and for what it then does on the EDT. */
@@ -183,7 +197,7 @@ class SignatureTailCompletionTest : ExpanderSettingTestCase() {
 
         assertEquals(
             listOf("  def go, do: Twin.pair(alpha, beta)", "  def go, do: Twin.pair(gamma, delta)"),
-            listOf("first", "second").map { copy -> insertedFrom(TWIN_USAGE, "pair", copy) },
+            listOf("first", "second").map { copy -> pairInsertedFrom(copy) },
         )
     }
 
@@ -458,11 +472,11 @@ class SignatureTailCompletionTest : ExpanderSettingTestCase() {
         return caretLine()
     }
 
-    /** The line holding the caret after choosing the item named [name] from the `.beam` in [copy]'s directory, at `<caret>` in [text]. */
-    private fun insertedFrom(text: String, name: String, copy: String): String {
-        myFixture.configureByText("completion.ex", text)
+    /** The line holding the caret after choosing `pair` from the `.beam` in [copy]'s directory, at [TWIN_USAGE]'s caret. */
+    private fun pairInsertedFrom(copy: String): String {
+        myFixture.configureByText("completion.ex", TWIN_USAGE)
         val lookup = myFixture.shownLookup()
-        lookup.currentItem = lookup.items.single { it.lookupString == name && "/$copy/" in it.psiElement!!.containingFile.virtualFile.path }
+        lookup.currentItem = lookup.items.single { it.lookupString == "pair" && "/$copy/" in it.psiElement!!.containingFile.virtualFile.path }
         myFixture.finishLookup(Lookup.NORMAL_SELECT_CHAR)
 
         return caretLine()
@@ -536,6 +550,8 @@ class SignatureTailCompletionTest : ExpanderSettingTestCase() {
             "  def total(list, acc), do: list ++ acc\n" +
             "  def totals(x), do: x\n" +
             "  def go, do: tot<caret>\nend\n"
+
+        val PIPED_TOTALS = TOTALS.replace("tot<caret>", "[1] |> tot<caret>")
 
         /** A module's own `@callback handle/2`, beside its function `handler/1`. */
         const val CALLBACK = "defmodule Handler do\n  @callback handle(request :: term(), from) :: term()\n\n" +

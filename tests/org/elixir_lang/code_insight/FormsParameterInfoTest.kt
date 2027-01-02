@@ -48,6 +48,17 @@ class FormsParameterInfoTest : ExpanderSettingTestCase() {
         assertFalse("Expected no empty parameter list, got: $shown", "<no parameters>" in shown)
     }
 
+    /** `quote/2` is a special form, and the call is still being typed. */
+    fun testAFunctionOfASpecialFormsNameIsShownWhileItsArgumentsAreTypedWithTheExpanderOn() = withTheExpanderOn {
+        val shown = myFixture.parameterInfoSignaturesIn(
+            "prices.ex",
+            "defmodule Prices do\n  def quote(symbol, date, market), do: {symbol, date, market}\n" +
+                "  def today(s), do: quote(s, <caret>1)\nend\n"
+        )
+
+        assertContainsElements(shown, "symbol, date, market")
+    }
+
     fun testEmbedTemplateShowsAssigns() =
         assertEquals(listOf("assigns"), shownFromEmbed("embed_template(:log, \"Log\")", "log_template(<caret>)"))
 

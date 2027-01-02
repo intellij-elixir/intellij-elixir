@@ -23,6 +23,7 @@ import org.elixir_lang.expander.interpreter.charlist
 import org.elixir_lang.expander.interpreter.codeOf
 import org.elixir_lang.expander.interpreter.codePoints
 import org.elixir_lang.expander.interpreter.shifted
+import org.elixir_lang.expander.interpreter.smallInt
 import org.elixir_lang.language_level.ElixirLanguageFeature.ESCAPED_BINARY_SPEC_IS_A_NAME
 import org.elixir_lang.language_level.ElixirLanguageFeature.ESCAPED_MAP_ENTRIES_QUOTED_APART
 import org.elixir_lang.language_level.ElixirLanguageFeature.ESCAPED_MAP_ENTRIES_SORTED
@@ -706,7 +707,7 @@ internal class QuoteEscape<I, O> private constructor(
 
         val value = (view.shape(arity) as? Shape.Integer)?.value ?: return null
 
-        return functionName to value.takeIf { it.bitLength() < Int.SIZE_BITS }?.toInt()
+        return functionName to smallInt(value)
     }
 
     /** `annotate/2` of [tuple], its metadata [meta]. */

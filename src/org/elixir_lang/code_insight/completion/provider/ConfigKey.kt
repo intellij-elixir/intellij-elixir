@@ -10,6 +10,7 @@ import com.intellij.openapi.progress.ProgressManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.ProcessingContext
+import org.elixir_lang.code_insight.completion.endsBeforeColon
 import org.elixir_lang.code_insight.completion.insert_handler.QualifiedName
 import org.elixir_lang.code_insight.completion.typedBefore
 import org.elixir_lang.lowering.AtomName
@@ -36,7 +37,7 @@ class ConfigKey : CompletionProvider<CompletionParameters>() {
             Slot.App -> ConfigNames.apps(project)
             is Slot.Key -> ConfigNames.keys(project, slot.app) - slot.written.toSet()
         }
-        val insertHandler = insertHandler(written, options = slot is Slot.Key && slot.options, parameters.offset)
+        val insertHandler = insertHandler(parameters, written, options = slot is Slot.Key && slot.options)
         val result = resultSet.withPrefixMatcher(typedBefore(written, Keys.range(written), parameters.offset))
         // The original file is indexed, so the name as written there, caret anywhere in it, is among the names.
         val asWritten = parameters.originalPosition
@@ -68,14 +69,19 @@ class ConfigKey : CompletionProvider<CompletionParameters>() {
             }
 
     /**
-     * How a name is written over [written] at [offset], as the file's Elixir parses it: as an atom chosen there; as a
-     * keyword key, before its colon, or with `: ` after it, the caret before that, where it is written in [options];
+     * How a name is written over [written], as the file's Elixir parses it: as an atom chosen there; as a keyword key,
+     * before the colon the file has, or with `: ` after it, the caret before that, where it is written in [options];
      * else as an atom.
      */
-    private fun insertHandler(written: PsiElement, options: Boolean, offset: Int): InsertHandler<LookupElement> =
+    private fun insertHandler(
+        parameters: CompletionParameters,
+        written: PsiElement,
+        options: Boolean,
+    ): InsertHandler<LookupElement> =
         when {
-            written is ElixirAtom -> QualifiedName.forAtom(written, offset)
-            written is ElixirKeywordKey -> QualifiedName.ATOM
+            written is ElixirAtom -> QualifiedName.forAtom(written, parameters.offset)
+            written is ElixirKeywordKey && endsBeforeColon(parameters.originalFile.viewProvider.contents, parameters.offset) ->
+                QualifiedName.ATOM
             options -> QualifiedName.OPTION_KEY
             else -> QualifiedName.LITERAL
         }

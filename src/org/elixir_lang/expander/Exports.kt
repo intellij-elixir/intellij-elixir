@@ -2,6 +2,8 @@ package org.elixir_lang.expander
 
 import org.elixir_lang.NameArity
 import org.elixir_lang.beam.MacroNameArity.MACRO_EXPORT_PREFIX
+import org.elixir_lang.language_level.ElixirLanguageFeature.ERLANG_IMPORT_DROPS_BEHAVIOUR_INFO
+import org.elixir_lang.language_level.ElixirLanguageLevel
 
 /** What each module exports, as `elixir_aliases:ensure_loaded/3` and `elixir_import` read it. */
 fun interface Exports {
@@ -101,13 +103,19 @@ sealed class ModuleExports {
         /** `behaviour_info/1`, which the Erlang compiler adds to a behaviour. */
         val BEHAVIOUR_INFO = NameArity("behaviour_info", 1)
 
-        /** What `elixir_import:remove_internals/1` removes: [MODULE_INFO] and a behaviour's [BEHAVIOUR_INFO]. */
-        val INTERNALS: Set<NameArity> = MODULE_INFO + BEHAVIOUR_INFO
+        private val INTERNALS: Set<NameArity> = MODULE_INFO + BEHAVIOUR_INFO
+
+        /**
+         * What `elixir_import:remove_internals/1` removes at [level], by name alone: [MODULE_INFO], and from Elixir 1.15
+         * [BEHAVIOUR_INFO], one the module's source writes too.
+         */
+        fun internals(level: ElixirLanguageLevel): Set<NameArity> =
+            if (ERLANG_IMPORT_DROPS_BEHAVIOUR_INFO.isSufficient(level)) INTERNALS else MODULE_INFO
 
         /** `__info__/1`, which `elixir_erl` adds beside the module's `def`s. */
         val INFO = NameArity("__info__", 1)
 
-        /** The exports `__info__(:functions)` leaves out: [INTERNALS] and [INFO]. */
+        /** The exports `__info__(:functions)` leaves out: [MODULE_INFO], [BEHAVIOUR_INFO] and [INFO]. */
         val NOT_IN_INFO: Set<NameArity> = INTERNALS + INFO
 
         /** Whether the compilers add [nameArity] beside a module's definitions: [NOT_IN_INFO], [BEHAVIOUR_INFO] only where it may be a [behaviour]. */

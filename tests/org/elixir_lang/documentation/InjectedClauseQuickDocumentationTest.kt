@@ -42,6 +42,29 @@ class InjectedClauseQuickDocumentationTest : QuickDocumentationTestCase() {
         assertFalse("Expected no f/2, got: $documentation", "f(a, b)" in documentation)
     }
 
+    /** The head of a guarded clause a `quote` writes is documented as its own, though a call of that name is a special form. */
+    fun testAGuardedHeadNamedAsASpecialFormInAQuoteIsDocumentedWithTheExpanderOn() = withTheExpanderOn {
+        val documentation = quickDocumentationIn(
+            "quoted.ex",
+            """
+            defmodule Quoting do
+              defmacro __using__(_) do
+                quote do
+                  @doc "Reads."
+                  def wi<caret>th(a) when is_atom(a), do: a
+                end
+              end
+            end
+
+            defmodule Used do
+              use Quoting
+            end
+            """.trimIndent()
+        )
+
+        assertTrue("Expected its own documentation, got: $documentation", "Reads." in documentation)
+    }
+
     private fun injected(clause: String, local: String): String = injectedUse(clause, local, call = "Using.<caret>f(x)")
 
     private fun assertTitle(title: String, text: String) {

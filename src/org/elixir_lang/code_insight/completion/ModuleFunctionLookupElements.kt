@@ -24,14 +24,15 @@ import org.elixir_lang.psi.CallDefinitionClause as CallDefinitionClausePsi
  * one entry per public function name, or with [byArity] per name and definition, as at a capture, preferring bare
  * function heads. Only public (exported) functions are offered because a remote / MFA dispatch (`Mod.fun(...)`,
  * `apply(Mod, :fun, args)`, `{Mod, :fun, arity}`) can never reach a private function, which is callable only through a
- * local unqualified call inside its own module. Source modules ([Call]) and BEAM-decompiled modules ([BeamModule]) are
- * handled; any other element type yields nothing.
+ * local unqualified call inside its own module; [withPrivate] offers a source module's private ones too, for a list of its
+ * own definitions. Source modules ([Call]) and BEAM-decompiled modules ([BeamModule]) are handled; any other element
+ * type yields nothing.
  */
 @RequiresReadLock
-fun callDefinitionClauseVisible(modulars: Collection<PsiElement>, byArity: Boolean): List<Visible> {
+fun callDefinitionClauseVisible(modulars: Collection<PsiElement>, byArity: Boolean, withPrivate: Boolean = false): List<Visible> {
     ThreadingAssertions.assertReadAccess()
 
-    return modulars.flatMap { offers(it, byArity) }.map(Offer::visible)
+    return modulars.flatMap { offers(it, byArity, withPrivate) }.map(Offer::visible)
 }
 
 /** One function name a modular offers, from the [element] that declares it: [form] is `null` for a `.beam` export. */
@@ -49,20 +50,20 @@ private class Offer(val name: String, val element: PsiElement, val form: Form?) 
     }
 }
 
-private fun offers(scope: PsiElement, byArity: Boolean): List<Offer> = when (scope) {
-    is Call -> offers(scope, byArity)
+private fun offers(scope: PsiElement, byArity: Boolean, withPrivate: Boolean): List<Offer> = when (scope) {
+    is Call -> offers(scope, byArity, withPrivate)
     is BeamModule -> offers(scope)
     else -> emptyList()
 }
 
-private fun offers(scope: Call, byArity: Boolean): List<Offer> {
+private fun offers(scope: Call, byArity: Boolean, withPrivate: Boolean): List<Offer> {
     val childCalls = CallDefinitionClausePsi.modularChildCalls(scope)
 
-    val publicClauses = childCalls
+    val clauses = childCalls
         .filter { CallDefinitionClausePsi.`is`(it) }
-        .filter { CallDefinitionClausePsi.capabilities(it)?.let(Applicability::remotelyCallable) == true }
+        .filter { withPrivate || CallDefinitionClausePsi.capabilities(it)?.let(Applicability::remotelyCallable) == true }
 
-    return eachNameOnce(publicClauses, delegationOffers(childCalls), byArity) { name, clause -> Offer(name, clause, Form.CLAUSE) }
+    return eachNameOnce(clauses, delegationOffers(childCalls), byArity) { name, clause -> Offer(name, clause, Form.CLAUSE) }
 }
 
 /**

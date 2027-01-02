@@ -5,6 +5,9 @@ import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.ResolveResult
 import org.elixir_lang.beam.compiledDefinition
 import org.elixir_lang.declaration.ExpanderSettingTestCase
+import org.elixir_lang.expander.legLevel
+import org.elixir_lang.language_level.ElixirLanguageFeature.ERLANG_IMPORT_DROPS_BEHAVIOUR_INFO
+import org.elixir_lang.language_level.atLanguageLevel
 import org.elixir_lang.psi.scope.WalkTestSupport
 import java.io.File
 
@@ -282,7 +285,7 @@ class ImportOptionsTest : ExpanderSettingTestCase() {
         """.trimIndent()
 
         assertContainsElements(
-            invalidTargets(delegations, "import D, except: [snoc: 1]", "snoc(1)"),
+            firstLines(results(delegations, "import D, except: [snoc: 1]", "snoc(1)").filterNot { it.isValidResult }),
             """defdelegate snoc(q, x \\ nil), to: Target"""
         )
     }
@@ -308,9 +311,6 @@ class ImportOptionsTest : ExpanderSettingTestCase() {
     /** The first line of each valid result for [use] under [import], after the modules [delegations] declares. */
     private fun validTargets(delegations: String, import: String, use: String): List<String> =
         firstLines(results(delegations, import, use).filter { it.isValidResult })
-
-    private fun invalidTargets(delegations: String, import: String, use: String): List<String> =
-        firstLines(results(delegations, import, use).filterNot { it.isValidResult })
 
     private fun firstLines(results: List<ResolveResult>): List<String> =
         results.mapNotNull { it.element?.text?.lines()?.first() }
@@ -367,6 +367,51 @@ class ImportOptionsTest : ExpanderSettingTestCase() {
             assertEmpty(compiledDefinitions("import :queue", "module_info()"))
             assertEmpty(compiledDefinitions("import :queue", "module_info(:exports)"))
             assertNotOffered("import :queue", "module_", "module_info")
+        }
+
+    fun testACompiledBehavioursImportLeavesOutItsBehaviourInfo() = onTheWalk(::assertImportLeavesOutBehaviourInfo)
+
+    fun testACompiledBehavioursImportLeavesOutItsBehaviourInfoWithTheExpanderOn() =
+        withTheExpanderOn(::assertImportLeavesOutBehaviourInfo)
+
+    fun testACompiledModulesImportBringsInTheBehaviourInfoItsSourceWrites() =
+        onTheWalk(::assertImportBringsInWrittenBehaviourInfo)
+
+    fun testACompiledModulesImportBringsInTheBehaviourInfoItsSourceWritesWithTheExpanderOn() =
+        withTheExpanderOn(::assertImportBringsInWrittenBehaviourInfo)
+
+    private fun assertImportLeavesOutBehaviourInfo() {
+        assertEmpty(compiledDefinitions("import GenServer", "behaviour_info(:callbacks)"))
+        assertNotOffered("import GenServer", "behaviour_i", "behaviour_info")
+    }
+
+    /** From Elixir 1.15 an Erlang module's is left out, one its source writes too. */
+    fun testAnErlangModulesImportBringsInItsBehaviourInfoBefore115() = onTheWalk {
+        assertEquals(
+            listOf("1.14.5" to ERLANG_BEHAVIOUR_INFO, "1.15.0" to emptyList()),
+            listOf("1.14.5", "1.15.0").map { version -> version to atLanguageLevel(project, version, ::erlangBehaviourInfo) },
+        )
+    }
+
+    /** An expansion reads its version from the SDK. */
+    fun testAnErlangModulesImportBringsInItsBehaviourInfoBefore115WithTheExpanderOn() = withTheExpanderOn {
+        assertEquals(
+            if (ERLANG_IMPORT_DROPS_BEHAVIOUR_INFO.isSufficient(legLevel())) emptyList() else ERLANG_BEHAVIOUR_INFO,
+            erlangBehaviourInfo(),
+        )
+    }
+
+    private fun erlangBehaviourInfo(): List<String> =
+        WalkTestSupport.withLibrary(project, myFixture.module, testRootDisposable, "own_behaviour_info", OWN_BEHAVIOUR_INFO) {
+            listOf(":gen_server", ":own_behaviour_info").flatMap { compiledDefinitions("import $it", "behaviour_info(:callbacks)") }
+        }
+
+    private fun assertImportBringsInWrittenBehaviourInfo() =
+        WalkTestSupport.withLibrary(project, myFixture.module, testRootDisposable, "own_behaviour_info", OWN_BEHAVIOUR_INFO) {
+            assertEquals(
+                listOf("Elixir.OwnBehaviourInfo.beam.decompiled.ex behaviour_info/1"),
+                compiledDefinitions("import OwnBehaviourInfo", "behaviour_info(:callbacks)"),
+            )
         }
 
     fun testACompiledKernelsImplicitImportLeavesOutModuleInfoAndInfo() = withCompiledKernel {
@@ -465,6 +510,9 @@ class ImportOptionsTest : ExpanderSettingTestCase() {
 
     private companion object {
         val LOGGER = File("testData/org/elixir_lang/mockSdk-1.0.4/lib/logger/ebin")
+        val ERLANG_BEHAVIOUR_INFO =
+            listOf("gen_server", "own_behaviour_info").map { "$it.beam.decompiled.ex behaviour_info/1" }
+        val OWN_BEHAVIOUR_INFO = File("testData/org/elixir_lang/beam/compiler_output/ebin")
         val QUEUE = File("testData/org/elixir_lang/psi/scope/callable_table/library_roots/lib")
     }
 }

@@ -1110,8 +1110,8 @@ internal object ErlClauses {
                 "band" -> a.and(b)
                 "bor" -> a.or(b)
                 "bxor" -> a.xor(b)
-                "bsl" -> shift(b)?.let(a::shiftLeft)
-                "bsr" -> shift(b)?.let(a::shiftRight)
+                "bsl" -> smallInt(b)?.let(a::shiftLeft)
+                "bsr" -> smallInt(b)?.let(a::shiftRight)
                 else -> null
             }
         }
@@ -1162,9 +1162,6 @@ internal object ErlClauses {
     private fun listElements(term: OtpErlangObject): List<OtpErlangObject> = cells(term)?.first ?: throw Unhandled("a list")
 
     private fun charlist(term: OtpErlangObject): OtpErlangList = list(listElements(term))
-
-    /** [count], a shift's bits, where it fits an [Int]. */
-    private fun shift(count: BigInteger): Int? = count.takeIf { it.bitLength() < Int.SIZE_BITS }?.toInt()
 
     private fun meta(anno: OtpErlangObject): OtpErlangObject {
         val line = when (anno) {

@@ -51,11 +51,7 @@ fun writtenAtom(atom: ElixirAtom): PsiElement = atom.node.lastChildNode.psi
  */
 @RequiresReadLock
 fun moduleName(element: PsiElement): ModuleName? {
-    val member = when (element) {
-        is QualifiableAlias -> element.multipleAliasesMember()
-        is ElixirAtom -> element.multipleAliasesMember()
-        else -> null
-    }
+    val member = multipleAliasesMember(element)
 
     if (member != null) {
         return moduleName(member.qualifier)?.let { qualifier ->
@@ -68,6 +64,15 @@ fun moduleName(element: PsiElement): ModuleName? {
 
     return writtenModuleName(element)
 }
+
+/** The qualifier and the own name of [element] as a member of `Foo.{A, :"Elixir.B"}`, or `null` where it is no member. */
+@RequiresReadLock
+internal fun multipleAliasesMember(element: PsiElement): MultipleAliasesMember? =
+    when (element) {
+        is QualifiableAlias -> element.multipleAliasesMember()
+        is ElixirAtom -> element.multipleAliasesMember()
+        else -> null
+    }
 
 /** The qualifier and the module name of this atom as a member of `Foo.{:"Elixir.A"}`, or `null` where it is no member. */
 @RequiresReadLock

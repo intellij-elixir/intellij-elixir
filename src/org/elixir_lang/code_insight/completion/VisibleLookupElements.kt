@@ -1,6 +1,8 @@
 package org.elixir_lang.code_insight.completion
 
 import com.intellij.codeInsight.completion.CompletionUtil
+import com.intellij.codeInsight.completion.InsertHandler
+import com.intellij.codeInsight.completion.InsertionContext
 import com.intellij.codeInsight.completion.PrioritizedLookupElement
 import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.codeInsight.lookup.LookupElementBuilder
@@ -12,6 +14,7 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import com.intellij.util.io.IOUtil
 import org.elixir_lang.Arity
 import org.elixir_lang.Icons
+import org.elixir_lang.NameArity
 import org.elixir_lang.code.InspectAtom
 import org.elixir_lang.code_insight.completion.insert_handler.CallDefinitionClause as CallDefinitionClauseInsertHandler
 import org.elixir_lang.code_insight.groupSharing
@@ -31,6 +34,7 @@ import org.elixir_lang.documentation.Documented
 import org.elixir_lang.language_level.ElixirLanguageLevel
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.model.psi.ElixirUsageQueries
+import org.elixir_lang.model.psi.FunctionArityKeywordPair
 import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
@@ -171,6 +175,48 @@ fun qualifiedLookupElements(
 
     return offered(position).filter(take).mapNotNull { visible ->
         builder(visible, visible.element.inOriginalFile())?.withInsertHandler(insertHandler)
+    }
+}
+
+/**
+ * Each name and arity of [visible], with the first that has it: the arities an `import` brings in, else those its
+ * declaration lists, so none where its arity is open.
+ */
+internal fun eachArity(visible: List<Visible>): Map<NameArity, Visible> =
+    visible
+        .flatMap { entry ->
+            val arities = entry.importedArities ?: entry.declaration?.arity?.listing()?.arities.orEmpty()
+
+            entry.name?.let { name -> arities.map { NameArity(name, it) to entry } }.orEmpty()
+        }
+        .distinctBy { (nameArity, _) -> nameArity }
+        .toMap()
+
+/** What completion offers for [visible] in a list of `name: arity`: its name as a key, then [arity]. */
+@RequiresReadLock
+internal fun nameArityLookupElement(visible: Visible, arity: Arity, level: ElixirLanguageLevel): LookupElement {
+    val name = visible.lookupName
+    val element = visible.element.inOriginalFile()
+
+    return LookupElementBuilder.create(NameArity(name, arity), name)
+        .withPsiElement(element)
+        .withIcon(Icons.CALL_DEFINITION)
+        .withPresentableText("${InspectAtom.spelling(name, InspectAtom.Form.KEY, level)}: $arity")
+        .withLookupStrings(ElixirUsageQueries.lookupStrings(name, element))
+        .withInsertHandler(NameArityInsertHandler(arity))
+}
+
+/** Inserts a name as an entry's key, then [arity], in place of the one the entry already has. */
+private class NameArityInsertHandler(private val arity: Arity) : InsertHandler<LookupElement> {
+    override fun handleInsert(context: InsertionContext, item: LookupElement) {
+        KeywordKeyInsertHandler(arity.toString()).handleInsert(context, item)
+        context.commitDocument()
+
+        val entry = context.file.findElementAt(context.startOffset)?.let(FunctionArityKeywordPair::at) ?: return
+        val written = entry.pair.keywordValue.textRange
+        if (entry.arity != arity) {
+            context.document.replaceString(written.startOffset, written.endOffset, arity.toString())
+        }
     }
 }
 

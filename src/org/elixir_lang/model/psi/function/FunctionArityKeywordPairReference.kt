@@ -7,6 +7,8 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
 import com.intellij.util.concurrency.ThreadingAssertions
 import com.intellij.util.concurrency.annotations.RequiresReadLock
+import org.elixir_lang.NameArity
+import org.elixir_lang.language_level.ElixirLanguageLevelResolver
 import org.elixir_lang.model.psi.FunctionArityKeywordPair
 import org.elixir_lang.model.psi.callback.Callback
 import org.elixir_lang.model.psi.callback.CallbackImplementation
@@ -31,7 +33,7 @@ import org.elixir_lang.beam.psi.CallDefinition as BeamCallDefinition
  *
  * Resolution depends on the governing directive:
  *  - `import :only`/`:except` -> the matching `def`/`defmacro` in the imported module ([FunctionSymbol]).
- *  - `@compile :inline` / `@dialyzer` -> the matching `def`/`defmacro` in the enclosing module.
+ *  - `@compile :inline` / `@dialyzer` -> the matching `def` in the enclosing module.
  *  - `defoverridable` -> the `@callback`/`@macrocallback` the named definition implements ([Callback]), see
  *    [CallbackImplementation]; this keeps the `defoverridable`
  *    entry renaming in lock-step with the callback, its default `def`, and every override.
@@ -85,10 +87,11 @@ class FunctionArityKeywordPairReference(
 
     companion object {
         /**
-         * The one function that decides what a key can name. At `import`'s `only:` and `except:` that is what the
-         * import brings in ([Import.imports]), so a private definition names nothing, in source and in a `.beam`
-         * alike; at `@compile inline:`, `@dialyzer` and `defoverridable` it is every definition of the enclosing module,
-         * private ones included, and those a `use` or an `unquote` in it puts into it.
+         * What a key can name. At `import`'s `only:` and `except:` that is what the import brings in ([Import.imports]),
+         * so a private definition names nothing, in source and in a `.beam` alike; at `@compile inline:`, `@dialyzer` and
+         * `defoverridable` it is every definition of the enclosing module that the list takes
+         * ([FunctionArityKeywordPair.Host.takes]), private ones included, and those a `use` or an `unquote` in it puts
+         * into it.
          */
         @RequiresReadLock
         fun definitions(occurrence: FunctionArityKeywordPair.Occurrence): Definitions {
@@ -103,24 +106,37 @@ class FunctionArityKeywordPairReference(
                             ?.let { CallDefinitionClause.modularChildCalls(it) + injectedChildCalls(it, occurrence.hostCall) }
                             .orEmpty()
                             .filter { DefinitionDeclaration.`is`(it) }
+                            // `null` for a `defdelegate`, which defines a function: every list takes one.
+                            .filter { CallDefinitionClause.capabilities(it)?.let(occurrence.host::takes) != false }
                     )
 
                 FunctionArityKeywordPair.Host.IMPORT_ONLY,
                 FunctionArityKeywordPair.Host.IMPORT_EXCEPT ->
                     Alias.modularsNamedBy(occurrence.hostCall)
                         .takeIf { it.isNotEmpty() }
-                        ?.let { modulars -> Definitions.Found(modulars.flatMap { Import.importedDefinitions(it) }) }
+                        ?.let { modulars ->
+                            val languageLevel = ElixirLanguageLevelResolver.languageLevelFor(occurrence.hostCall)
+
+                            Definitions.Found(modulars.flatMap { Import.importedDefinitions(it, languageLevel) })
+                        }
                         ?: Definitions.UnresolvedModule
             }
         }
 
-        /** What [occurrence]'s key names: each of [definitions] declared with its name at an arity covering its own. */
+        /**
+         * What [occurrence]'s key names: each of [definitions] declared with its name at an arity covering its own, and
+         * nothing where its list can't hold that name and arity ([FunctionArityKeywordPair.Host.takes]).
+         */
         @RequiresReadLock
-        fun named(occurrence: FunctionArityKeywordPair.Occurrence): List<PsiElement> =
-            (definitions(occurrence) as? Definitions.Found)
+        fun named(occurrence: FunctionArityKeywordPair.Occurrence): List<PsiElement> {
+            val level = ElixirLanguageLevelResolver.languageLevelFor(occurrence.hostCall)
+            if (!occurrence.host.takes(NameArity(occurrence.name, occurrence.arity), level)) return emptyList()
+
+            return (definitions(occurrence) as? Definitions.Found)
                 ?.definitions
                 .orEmpty()
                 .filter { UseSymbols.declarations(it, occurrence.name, occurrence.arity).isNotEmpty() }
+        }
 
         /**
          * The calls the `use`s and `unquote`s written in [module] put into it, as a call to one of their functions sees

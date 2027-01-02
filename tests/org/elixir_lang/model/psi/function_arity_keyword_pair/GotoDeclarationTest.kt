@@ -11,13 +11,13 @@ import org.elixir_lang.beam.BeamLibraryFixture
 import org.elixir_lang.code_insight.assertGotoDeclarationChosenAtCaret
 import org.elixir_lang.code_insight.assertGotoDeclarationLandsIn
 import org.elixir_lang.code_insight.destinationLine
-import org.elixir_lang.code_insight.enclosingCallAtCaret
 import org.elixir_lang.code_insight.gotoDeclarationTargetsAtCaret
 import org.elixir_lang.declaration.disableExpander
 import org.elixir_lang.declaration.enableExpander
 import org.elixir_lang.model.psi.callback.Callback
 import org.elixir_lang.model.psi.function.FunctionSymbol
 import org.elixir_lang.model.psi.protocol.ProtocolFunction
+import org.elixir_lang.model.psi.resolvedSymbolsAtCaret
 import org.elixir_lang.psi.CallDefinitionClause
 import java.io.File
 
@@ -78,6 +78,21 @@ class GotoDeclarationTest : PlatformTestCase() {
         )
     }
 
+    /** Elixir reads a list in `@compile`'s list as part of it, and Dialyzer does so at every depth of `@dialyzer`'s. */
+    fun testAKeyInANestedListResolvesToTheFunction() = assertNestedKeysResolveTo("M.f/1", NESTED_LISTS)
+
+    /** Elixir refuses a list in any of these, so a key there names nothing. */
+    fun testAKeyInAListWhereElixirTakesNoneResolvesToNothing() = assertNestedKeysResolveTo("", REFUSED_LISTS)
+
+    private fun assertNestedKeysResolveTo(expected: String, statements: List<String>) =
+        assertEquals(
+            statements.joinToString("\n") { "$it => $expected" },
+            statements.joinToString("\n") { statement ->
+                myFixture.configureByText("m.ex", "defmodule M do\n  $statement\n  def f(q), do: q\nend\n")
+                "$statement => " + myFixture.resolvedSymbolsAtCaret().filterIsInstance<FunctionSymbol>().joinToString { "${it.moduleName}.${it.name}/${it.arity}" }
+            },
+        )
+
     fun testDefoverridableKeyResolvesToCallback() {
         val symbols = resolvedSymbolsAtCaret("goto_defoverridable.ex", "kernel.ex")
         assertTrue(
@@ -125,11 +140,7 @@ class GotoDeclarationTest : PlatformTestCase() {
     fun testImportOnlyKeyResolvesToProtocolFunction() {
         myFixture.addFileToProject("p.ex", "defprotocol P do\n  def f(t)\nend\n")
         myFixture.configureByText("caller.ex", "defmodule Caller do\n  import P, only: [<caret>f: 1]\nend\n")
-        val host = myFixture.enclosingCallAtCaret()!!
-        val symbols = PsiSymbolReferenceService.getService()
-            .getReferences(host)
-            .filter { it.absoluteRange.containsOffset(myFixture.caretOffset) }
-            .flatMap { it.resolveReference() }
+        val symbols = myFixture.resolvedSymbolsAtCaret()
 
         assertEquals(listOf("P.f/1"), symbols.filterIsInstance<ProtocolFunction>().map { "${it.protocolName}.${it.name}/${it.arity}" })
     }
@@ -167,12 +178,29 @@ class GotoDeclarationTest : PlatformTestCase() {
      */
     private fun resolvedSymbolsAtCaret(vararg files: String): List<Symbol> {
         myFixture.configureByFiles(*files)
-        val offset = myFixture.caretOffset
-        val host = myFixture.enclosingCallAtCaret()!!
-        return PsiSymbolReferenceService.getService()
-            .getReferences(host)
-            .filter { it.absoluteRange.containsOffset(offset) }
-            .flatMap { it.resolveReference() }
+        return myFixture.resolvedSymbolsAtCaret()
+    }
+
+    private companion object {
+        val NESTED_LISTS = listOf(
+            "@compile [[inline: [<caret>f: 1]]]",
+            "@compile [[[inline: [<caret>f: 1]]]]",
+            "@compile [:debug_info, [inline: [<caret>f: 1]]]",
+            "@compile [[{:inline, <caret>f: 1}]]",
+            "@dialyzer {:nowarn_function, [[<caret>f: 1]]}",
+            "@dialyzer [nowarn_function: [[<caret>f: 1]]]",
+            "@dialyzer [[nowarn_function: [<caret>f: 1]]]",
+            "@dialyzer [:no_match, [{:nowarn_function, <caret>f: 1}]]",
+            "@dialyzer {[:nowarn_function, :no_match], <caret>f: 1}",
+            "@dialyzer {[:nowarn_function, :no_match], [<caret>f: 1]}",
+        )
+
+        val REFUSED_LISTS = listOf(
+            "@compile inline: [[<caret>f: 1]]",
+            "@compile {:inline, [[<caret>f: 1]]}",
+            "defoverridable [[<caret>f: 1]]",
+            "import M, only: [[<caret>f: 1]]",
+        )
     }
 }
 

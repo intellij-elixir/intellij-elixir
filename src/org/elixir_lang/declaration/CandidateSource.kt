@@ -526,6 +526,12 @@ sealed class CompletionPosition {
     data class Mfa(val atom: ElixirAtom, override val module: PsiElement) : CompletionPosition() {
         override val element: PsiElement get() = atom
     }
+
+    /**
+     * An entry of a list of `name: arity`, [element] its key's pair or its name alone: what an `import` of the
+     * module [module] names brings in, or, where that is `null`, every definition of the module or `quote` the list is in.
+     */
+    data class ListEntry(override val element: PsiElement, override val module: PsiElement?) : CompletionPosition()
 }
 
 /**

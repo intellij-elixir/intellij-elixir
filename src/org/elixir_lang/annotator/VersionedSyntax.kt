@@ -17,6 +17,7 @@ import com.intellij.util.io.IOUtil
 import org.elixir_lang.ElixirLexer
 import org.elixir_lang.annotator.unicode_security.UnicodeSecurityCheck.Problem
 import org.elixir_lang.code.InspectAtom
+import org.elixir_lang.parser.isFollowedBySignedArgument
 import org.elixir_lang.parser.isWordCharacterOfAnyRelease
 import org.elixir_lang.psi.DotCall
 import org.elixir_lang.psi.ElixirAnonymousFunction
@@ -365,7 +366,7 @@ internal class VersionedSyntax : Annotator, DumbAware {
         val key = pair.firstChild as? ElixirKeywordKey ?: return null
         val colon = key.nextSibling?.takeIf { it.node.elementType == ElixirTypes.KEYWORD_PAIR_COLON } ?: return null
         val rejected = when (val text = key.text) {
-            "+", "-" -> isSignAfterCallName(key) && !SIGN_KEYWORD_KEY_AFTER_CALL.isSufficient(languageLevel())
+            "+", "-" -> isSignOfArgument(key, languageLevel)
             else -> !InspectAtom.keyParsedAt(text, languageLevel)
         }
 
@@ -382,15 +383,14 @@ internal class VersionedSyntax : Annotator, DumbAware {
         }
     }
 
-    private fun isSignAfterCallName(key: PsiElement): Boolean {
+    /** Whether the tokenizer read [key], a `+` or `-`, as the sign of an argument of the call whose name is before it. */
+    private fun isSignOfArgument(key: PsiElement, languageLevel: () -> ElixirLanguageLevel): Boolean {
         val previous = PsiTreeUtil.prevVisibleLeaf(key) ?: return false
         // Before 1.13 [power] reports the key after `x.**`, and Elixir reports `x.%` before the key.
         if (previous.text == "**" || previous.text == "%") return false
         if (previous.node.elementType != ElixirTypes.IDENTIFIER_TOKEN && !endsCallName(previous)) return false
 
-        val between = key.containingFile.viewProvider.contents.subSequence(previous.textRange.endOffset, key.textRange.startOffset)
-
-        return between.isNotEmpty() && between.all { it == ' ' || it == '\t' }
+        return isFollowedBySignedArgument(key.containingFile.viewProvider.contents, previous.textRange.endOffset, languageLevel())
     }
 
     private fun endsCallName(leaf: PsiElement): Boolean {

@@ -16,6 +16,7 @@ import com.intellij.testFramework.replaceService
 import com.intellij.util.concurrency.AppExecutorUtil
 import com.sun.management.ThreadMXBean
 import org.elixir_lang.annotator.line as lineOf
+import org.elixir_lang.code_insight.gotoDeclarationLinesAtCaret
 import org.elixir_lang.code_insight.psiUsagesAtCaret
 import org.elixir_lang.code_insight.renamePreviewAsHeadingsAtCaret
 import org.elixir_lang.code_insight.renamePreviewHeadingsAtCaret
@@ -89,6 +90,26 @@ class DelegationRenameTest : ExpanderSettingTestCase() {
     /** From the delegation's head or a call of it, the target with defaults renames with it, and no `as:` is added. */
     fun testRenameFromADelegationToATargetWithDefaults() =
         assertRenamesFrom(DEFAULTS, DEFAULTS.replace("renamee", "cons"), "defdelegate ren|amee", "M.ren|amee")
+
+    fun testADelegationNamedAsASpecialFormLeadsToItsTarget() = onTheWalk(::assertASpecialFormsNameLeadsToTheTarget)
+
+    fun testADelegationNamedAsASpecialFormLeadsToItsTargetWithTheExpanderOn() =
+        withTheExpanderOn(::assertASpecialFormsNameLeadsToTheTarget)
+
+    /** A head names a function, though a local call of `with(a)` would be the special form. */
+    private fun assertASpecialFormsNameLeadsToTheTarget() {
+        forEachCaret(SPECIAL_FORM, arrayOf("defdelegate wi|th(a)", "D.wi|th(x)")) { caret ->
+            assertEquals(caret, "def with(a), do: a", myFixture.gotoDeclarationLinesAtCaret().last().trim())
+        }
+        forEachCaret(SPECIAL_FORM, arrayOf("def wi|th(a)")) { assertEquals(listOf(2, 6, 10), usageLines()) }
+        assertRenamesFrom(
+            SPECIAL_FORM,
+            SPECIAL_FORM.replace("with", "cons"),
+            "def wi|th(a)",
+            "defdelegate wi|th(a)",
+            "D.wi|th(x)",
+        )
+    }
 
     /** A delegation to a protocol function without `as:` renames with it, from the protocol, the head or a use of either. */
     fun testRenameWithoutAsToAProtocolFunction() =
@@ -758,6 +779,11 @@ class DelegationRenameTest : ExpanderSettingTestCase() {
         const val DEFAULTS =
             "defmodule T do\n  def renamee(a, b \\\\ nil), do: {a, b}\nend\n\n" +
                 "defmodule M do\n  defdelegate renamee(a, b \\\\ nil), to: T\n  def m_use, do: M.renamee(1)\nend\n"
+
+        const val SPECIAL_FORM =
+            "defmodule T do\n  def with(a), do: a\nend\n\n" +
+                "defmodule D do\n  defdelegate with(a), to: T\nend\n\n" +
+                "defmodule User do\n  def d_use(x), do: D.with(x)\nend\n"
 
         const val WRONG_ARITY =
             "defmodule T do\n  def snoc(q, x), do: {q, x}\n  def t_use, do: T.snoc(1, 2)\nend\n\n" +

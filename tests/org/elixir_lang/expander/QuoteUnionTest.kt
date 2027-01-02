@@ -233,6 +233,17 @@ class QuoteUnionTest : LegSdkFixtureTestCase() {
         assertOpensAsUnquoted(67, listOf(alias, "def run, do: &M.keys/1"), "&M.<caret>keys/1", "maps.beam.decompiled.ex")
     }
 
+    /** The quote's `alias T68, as: X` makes `import X.Y` import `T68.Y`, not a module `X.Y`. */
+    fun testAModuleAnImportNamesByAnAliasTheQuoteNamesIsThatModule() {
+        add("t68.ex", "defmodule T68.Y do\n  def f(a), do: a\nend\n")
+        add("x68.ex", "defmodule X.Y do\n  def f(a), do: a\nend\n")
+        add("u68.ex", using("U68", "alias T68, as: X\n      import X.Y, only: [f: 1]"))
+        add("a68.ex", "defmodule A68 do\n  use U68\nend\n")
+
+        assertEquals(rows("problems" to "none"), at("u68.ex", "import X.<caret>Y", PROBLEMS))
+        assertEquals("t68.ex", destinationsAtCaret({ it.containingFile.name }))
+    }
+
     /** The quote's `alias T36, as: X` makes `&X.f/1` capture `T36.f/1` in `A36`, not `A36`'s own `f/1`. */
     fun testARemoteCaptureOfAnAliasTheQuoteNamesIsThatModulesDefinition() {
         add("t36.ex", "defmodule T36 do\n  @doc \"Doc T36.f.\"\n  def f(a), do: {:t36, a}\nend\n")

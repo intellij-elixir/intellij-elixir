@@ -3,6 +3,7 @@ package org.elixir_lang.expander
 import com.intellij.openapi.progress.ProgressManager
 import org.elixir_lang.NameArity
 import org.elixir_lang.expander.DefinitionTable.Kind
+import org.elixir_lang.expander.interpreter.smallInt
 import org.elixir_lang.language_level.ElixirLanguageFeature.DIALYZER_ATTRIBUTE_CHECKED
 import org.elixir_lang.language_level.ElixirLanguageFeature.DIALYZER_REFUSES_MACROS
 import org.elixir_lang.language_level.ElixirLanguageFeature.GENERATED_HEADS_CHECKED
@@ -289,9 +290,9 @@ private class Steps<At>(
 /** The name and arity [term] is a pair of, or `null` where it is something else. */
 internal fun nameArity(term: Term): NameArity? {
     val name = ((term as? Term.Pair)?.first as? Term.Atom)?.name ?: return null
-    val arity = (term.second as? Term.Integer)?.value?.takeIf { it.bitLength() < Int.SIZE_BITS } ?: return null
+    val arity = (term.second as? Term.Integer)?.value?.let(::smallInt) ?: return null
 
-    return NameArity(name, arity.toInt())
+    return NameArity(name, arity)
 }
 
 /** `lists:flatten([term])`, or `null` where a list in it is improper. */

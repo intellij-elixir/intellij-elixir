@@ -7,9 +7,7 @@ import com.intellij.usageView.UsageViewTypeLocation;
 import com.intellij.util.concurrency.annotations.RequiresReadLock;
 import org.elixir_lang.model.psi.FunctionArityKeywordPair;
 import org.elixir_lang.navigation.item_presentation.Parent;
-import org.elixir_lang.psi.QuotableKeywordPair;
 import org.elixir_lang.psi.call.Call;
-import org.elixir_lang.psi.impl.KeywordEntry;
 import org.elixir_lang.structure_view.element.modular.Modular;
 import org.jetbrains.annotations.NotNull;
 
@@ -19,7 +17,6 @@ import java.util.List;
 import static org.elixir_lang.psi.call.name.Function.DEFOVERRIDABLE;
 import static org.elixir_lang.psi.call.name.Module.KERNEL;
 import static org.elixir_lang.psi.impl.call.CallImplKt.confirms;
-import static org.elixir_lang.psi.impl.call.CallImplKt.keywordArgumentEntries;
 
 public class Overridable extends Element<Call> {
     /*
@@ -66,18 +63,10 @@ public class Overridable extends Element<Call> {
     public TreeElement @NotNull [] getChildren() {
         List<TreeElement> treeElementList = new ArrayList<>();
 
-        for (KeywordEntry entry : keywordArgumentEntries(navigationItem)) {
-            // Only an entry written as a keyword pair has a `CallReference` to show.
-            if (entry.getElement() instanceof QuotableKeywordPair quotableKeywordPair) {
-                String name = entry.getName();
-                Integer arity = FunctionArityKeywordPair.INSTANCE.arityFromValue(quotableKeywordPair.getKeywordValue());
-
-                boolean overridable = true;
-                //noinspection ConstantConditions
-                treeElementList.add(
-                        new CallReference(modular, quotableKeywordPair, Timed.Time.RUN, overridable, name, arity)
-                );
-            }
+        for (FunctionArityKeywordPair.Written entry : FunctionArityKeywordPair.INSTANCE.writtenIn(navigationItem)) {
+            treeElementList.add(
+                    new CallReference(modular, entry.getPair(), Timed.Time.RUN, true, entry.getName(), entry.getArity())
+            );
         }
 
         return treeElementList.toArray(new TreeElement[0]);

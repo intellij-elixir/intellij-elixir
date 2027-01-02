@@ -2,15 +2,13 @@ package org.elixir_lang.lowering
 
 import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiElement
-import com.intellij.psi.PsiWhiteSpace
-import org.elixir_lang.language_level.ElixirLanguageFeature.AMBIGUOUS_DUAL_OPERATOR_CALL
 import org.elixir_lang.language_level.ElixirLanguageFeature.ELLIPSIS_NULLARY_CALL
-import org.elixir_lang.language_level.ElixirLanguageFeature.ESCAPED_NEWLINE_AS_SPACE
 import org.elixir_lang.language_level.ElixirLanguageFeature.IN_OF_NOT_IN_ON_ITS_OWN_LINE
 import org.elixir_lang.language_level.ElixirLanguageFeature.NEWLINES_AFTER_MATCH_OPERATOR
 import org.elixir_lang.language_level.ElixirLanguageFeature.NEWLINES_ON_NOT_IN
 import org.elixir_lang.language_level.ElixirLanguageFeature.OPERATOR_ON_NOT_IN
 import org.elixir_lang.language_level.ElixirLanguageFeature.REARRANGED_UNARY_KEEPS_ITS_METADATA
+import org.elixir_lang.parser.isFollowedBySignedArgument
 import org.elixir_lang.psi.ElixirNullaryRangeOperation
 import org.elixir_lang.psi.ElixirSteppedRangeKeywordCall
 import org.elixir_lang.psi.ElixirTypes
@@ -18,6 +16,7 @@ import org.elixir_lang.psi.Operator
 import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
 import org.elixir_lang.psi.impl.isRangeStep
 import org.elixir_lang.psi.impl.operatorTokenNode
+import org.elixir_lang.psi.operation.Addition
 import org.elixir_lang.psi.operation.In
 import org.elixir_lang.psi.operation.Infix
 import org.elixir_lang.psi.operation.Match
@@ -66,32 +65,18 @@ private fun Lowering.binary(infix: Infix, left: ElixirAst, right: ElixirAst): El
 
 /** From 1.17, `a -[1]` is `a(-[1])`. */
 private fun Lowering.ambiguousDualOperatorCall(infix: Infix, left: PsiElement, right: PsiElement): ElixirAst? {
-    val operator = infix.operator()
-    val sign = operator.text.singleOrNull()?.takeIf { it == '+' || it == '-' } ?: return null
-
-    val beforeOperator = generateSequence(operator.prevSibling) { it.prevSibling }
-        .takeWhile { it is PsiWhiteSpace }
-        .toList()
-        .ifEmpty { return null }
-    val afterIdentifier = beforeOperator.last().text.first()
-    if (afterIdentifier != ' ' && afterIdentifier != '\t') return null
-    if (beforeOperator.any { '\\' in it.text } && !isAvailable(ESCAPED_NEWLINE_AS_SPACE)) return null
-    val afterOperator = operator.nextSibling?.takeUnless { it is PsiWhiteSpace } ?: return null
-
-    // `?dual_op(Sign), not(?is_space(NotMarker))`, less the three exclusions 1.17.0 kept.
-    val notMarker = afterOperator.text.firstOrNull() ?: return null
-    if (notMarker == sign || notMarker == '/' || notMarker == '>') return null
-
+    if (infix !is Addition) return null
     val call = left as? UnqualifiedNoArgumentsCall<*> ?: return null
     if (call.doBlock != null) return null
-    if (!isAvailable(AMBIGUOUS_DUAL_OPERATOR_CALL)) return null
+    if (!isFollowedBySignedArgument(infix.text, call.textRange.endOffset - infix.textRange.startOffset, languageLevel)) return null
 
+    val operator = infix.operator()
     val name = call.functionNameElement()
     val signToken = operator.operatorTokenNode()
 
     val argument = ElixirAst.Call(
         meta(TextRange(signToken.startOffset, infix.textRange.endOffset), location(signToken)),
-        atom(operator, sign.toString()),
+        atom(operator, signToken.text),
         listOf(lower(right))
     )
 

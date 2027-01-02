@@ -26,10 +26,12 @@ import org.elixir_lang.code_insight.completion.FieldPoint
 import org.elixir_lang.code_insight.completion.HeadAtCaret
 import org.elixir_lang.code_insight.completion.atomAt
 import org.elixir_lang.code_insight.completion.callableWith
+import org.elixir_lang.code_insight.completion.eachArity
 import org.elixir_lang.code_insight.completion.eachOffered
 import org.elixir_lang.code_insight.completion.fieldLookupElements
 import org.elixir_lang.code_insight.completion.insert_handler.QualifiedName
 import org.elixir_lang.code_insight.completion.isTyped
+import org.elixir_lang.code_insight.completion.nameArityLookupElement
 import org.elixir_lang.code_insight.completion.offered
 import org.elixir_lang.code_insight.completion.qualifiedLookupElements
 import org.elixir_lang.code_insight.completion.startsWithTyped
@@ -41,12 +43,14 @@ import org.elixir_lang.declaration.Feature
 import org.elixir_lang.declaration.Visible
 import org.elixir_lang.declaration.sourceFor
 import org.elixir_lang.language_level.ElixirLanguageLevelResolver
+import org.elixir_lang.model.psi.FunctionArityKeywordPair
 import org.elixir_lang.model.psi.atom.GeneralAtomReference
 import org.elixir_lang.model.psi.atom.contentTextRange
 import org.elixir_lang.psi.call.name.Function
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirTypes
 import org.elixir_lang.psi.Import
+import org.elixir_lang.psi.QuotableKeywordPair
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.impl.declaringModuleCall
@@ -59,8 +63,8 @@ import org.elixir_lang.reference.Module as ModuleReference
 
 /**
  * Offers what IEx offers where the caret's [CaretContext] alone says what is being typed, and no reference answers;
- * at a struct's name, the modules that define one, which its reference leaves to completion; and in an atom, the module
- * atoms starting with the name typed in it.
+ * at a struct's name, the modules that define one, which its reference leaves to completion; in an atom, the module atoms
+ * starting with the name typed in it; and in a list of `name: arity`, the entries it can hold.
  */
 @Suppress("CanBeDumbAware") // It reads indexes.
 internal class ContextItems : CompletionContributor() {
@@ -89,10 +93,10 @@ internal class ContextItems : CompletionContributor() {
                     ?.let { prefixed.addAllElements(infixOperators(it, prefixed.prefixMatcher)) }
             }
 
-            CaretContext.Expr -> modifiersOrFields(parameters, result, "")
+            CaretContext.Expr -> if (!nameArities(parameters, result, "")) modifiersOrFields(parameters, result, "")
 
             is CaretContext.LocalOrVar -> {
-                if (moduleItself(parameters, result, context.hint)) return
+                if (moduleItself(parameters, result, context.hint) || nameArities(parameters, result, context.hint)) return
                 val head = definitionHead(context, parameters.position)
 
                 if (head != null) {
@@ -105,7 +109,9 @@ internal class ContextItems : CompletionContributor() {
             // A name being declared carries no reference to offer what a clause written there may define. The hint is the
             // name of the call the caret is an argument of, so nothing of the name is typed.
             is CaretContext.LocalCall ->
-                definitionHead(context, parameters.position)?.let { result.withPrefixMatcher("").addAllElements(it) }
+                if (!nameArities(parameters, result, "")) {
+                    definitionHead(context, parameters.position)?.let { result.withPrefixMatcher("").addAllElements(it) }
+                }
 
             // An update's first pair is typed after its `|`.
             is CaretContext.OperatorCall -> if (context.operator == "|") structFields(parameters, result, "")
@@ -115,7 +121,7 @@ internal class ContextItems : CompletionContributor() {
                     // A digit is a size, which the names holding it, as `utf8` does `8`, would stay listed for.
                     listAgainOn(result, "\\d")
                     bitstringModifiers(parameters, result, "")
-                } else {
+                } else if (!nameArities(parameters, result, context.operator)) {
                     result.withPrefixMatcher(context.operator)
                         .addAllElements(operatorsStartingWith(file, caret, context.operator))
                     // Elixir offers only operators here, where the copy's name after `::` or `-` is no operand.
@@ -164,8 +170,10 @@ internal class ContextItems : CompletionContributor() {
             is CaretContext.AnonymousCall,
             is CaretContext.CaptureArg,
             is CaretContext.DotCall,
-            is CaretContext.ModuleAttribute,
             -> {}
+
+            // `@` is a name an entry can have.
+            is CaretContext.ModuleAttribute -> nameArities(parameters, result, ATTRIBUTE + context.hint)
         }
     }
 }
@@ -248,6 +256,40 @@ private fun structFields(parameters: CompletionParameters, result: CompletionRes
 
     result.withPrefixMatcher(hint).addAllElements(fieldLookupElements(fields, point.given, hint, level))
     result.stopHere()
+}
+
+/**
+ * Where an entry of a list of `name: arity` is written, with [hint] typed ([FunctionArityKeywordPair.entriesHolding]),
+ * each name and arity the list can hold, less those written in it, none where Elixir refuses the list, and nothing else,
+ * but for an attribute's name after an `@` where one can stand; whether one is.
+ */
+@RequiresReadLock
+private fun nameArities(parameters: CompletionParameters, result: CompletionResultSet, hint: String): Boolean {
+    val start = parameters.offset - hint.length
+    val position = parameters.position
+    // From the name's own leaf: after a whole name, as `fetch!`, `position` is the leaf that follows it.
+    val (element, entries) = generateSequence(position.containingFile.findElementAt(start), PsiElement::getParent)
+        .takeWhile { it !is PsiFile && it.textRange.startOffset >= start }
+        // Longer than the name, only a pair is an entry: `in ++ other` is an expression that gives the list.
+        .filter { it is QuotableKeywordPair || it.textRange.endOffset <= position.textRange.endOffset }
+        .firstNotNullOfOrNull { element -> FunctionArityKeywordPair.entriesHolding(element)?.let { element to it } }
+        ?: return false
+    val level = ElixirLanguageLevelResolver.languageLevelFor(parameters.originalFile)
+
+    if (!entries.refused(level)) {
+        val taken = (entries.modules ?: listOf(null))
+            .flatMap { offered(CompletionPosition.ListEntry(element, it)) }
+            .filter { visible -> visible.declaration?.capabilities?.let(entries::takes) == true }
+
+        result.withPrefixMatcher(hint).addAllElements(
+            (eachArity(taken) - entries.namedBeside(element))
+                .filterKeys { entries.takes(it, level) }
+                .map { (nameArity, visible) -> nameArityLookupElement(visible, nameArity.arity, level) }
+        )
+    }
+    if (!hint.startsWith(ATTRIBUTE) || !entries.takesAttributes) result.stopHere()
+
+    return true
 }
 
 /**
@@ -418,6 +460,9 @@ private fun longerSigilsLetters(visible: List<Visible>, file: PsiFile): List<Str
 }
 
 private const val SIGIL_PREFIX = "sigil_"
+
+/** The operator a module attribute's name follows. */
+private const val ATTRIBUTE = "@"
 
 /** The atom [position] is in, outside any interpolation, unless it names an MFA's function or a `defmodule`. */
 private fun moduleAtomAt(position: PsiElement): ElixirAtom? =

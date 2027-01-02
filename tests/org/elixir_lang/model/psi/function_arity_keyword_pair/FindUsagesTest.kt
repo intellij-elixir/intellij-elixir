@@ -3,6 +3,7 @@ package org.elixir_lang.model.psi.function_arity_keyword_pair
 import org.elixir_lang.PlatformTestCase
 import org.elixir_lang.code_insight.assertShowUsagesChosenAtCaret
 import org.elixir_lang.code_insight.lineAt
+import org.elixir_lang.code_insight.renameTargetAtCaret
 import org.elixir_lang.code_insight.singleTargetPsiUsagesAtCaret
 import org.elixir_lang.declaration.disableExpander
 import org.elixir_lang.declaration.enableExpander
@@ -59,6 +60,31 @@ class FindUsagesTest : PlatformTestCase() {
         myFixture.configureByText("m.ex", "defmodule M do\n  def <caret>f(q, x \\\\ nil), do: {q, x}\nend\n")
 
         assertEquals(listOf("caller.ex: import M, only: [f: 2]"), keyLinesAtCaret())
+    }
+
+    fun testKeysInNestedListsAreFound() {
+        myFixture.configureByText("m.ex", NESTED_LISTS)
+
+        assertEquals(
+            listOf(
+                "m.ex: @compile [:debug_info, [inline: [f: 1]]]",
+                "m.ex: @dialyzer [[nowarn_function: [f: 1]]]",
+                "m.ex: @dialyzer {:nowarn_function, [[f: 1]]}",
+                "m.ex: @dialyzer {[:nowarn_function, :no_match], f: 1}",
+            ),
+            keyLinesAtCaret(),
+        )
+    }
+
+    fun testKeysInNestedListsAreRenamedWithTheFunction() {
+        myFixture.configureByText("m.ex", NESTED_LISTS)
+
+        myFixture.renameTargetAtCaret("g")
+
+        assertEquals(
+            NESTED_LISTS.replace("<caret>", "").replace("f: 1", "g: 1").replace("def f(", "def g("),
+            myFixture.file.text,
+        )
     }
 
     /** An `only:` key names a `defdelegate` as it names a clause. */
@@ -141,5 +167,17 @@ class FindUsagesTest : PlatformTestCase() {
                     .filterIsInstance<QuotableKeywordPair>()
                     .any { pair -> PsiTreeUtil.isAncestor(pair.keywordKey, element, false) }
             }
+    }
+
+    private companion object {
+        val NESTED_LISTS = """
+            defmodule M do
+              @compile [:debug_info, [inline: [f: 1]]]
+              @dialyzer {:nowarn_function, [[f: 1]]}
+              @dialyzer [[nowarn_function: [f: 1]]]
+              @dialyzer {[:nowarn_function, :no_match], f: 1}
+              def <caret>f(q), do: q
+            end
+        """.trimIndent()
     }
 }

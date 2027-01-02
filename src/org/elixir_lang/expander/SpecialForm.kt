@@ -5,11 +5,24 @@ import org.elixir_lang.declaration.ArityKnowledge
 import org.elixir_lang.declaration.admits
 import org.elixir_lang.language_level.ElixirLanguageFeature.CURSOR_RAISES
 import org.elixir_lang.language_level.ElixirLanguageLevel
+import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
+import org.elixir_lang.psi.arityInterval
 
 /** `elixir_import:special_form/2`: whether [name]/[arity] is a special form, which an `import` can't bring in. */
 internal fun specialForm(name: String, arity: Int, level: ElixirLanguageLevel): Boolean =
     specialFormArity(name) { level }?.admits(arity) == true
+
+/** Whether a call of [name] is a special form at every count of arguments [arity] holds. */
+internal fun specialForm(name: String, arity: ArityInterval, level: ElixirLanguageLevel): Boolean =
+    specialFormCallArity(name) { level }?.arityInterval()?.intersect(arity) == arity
+
+/**
+ * The arities at which a call of [name] is a special form, `null` where none is: those of [specialFormArity], but for
+ * `for` and `with` given none, which are calls of a function, though an `import` brings neither in.
+ */
+internal fun specialFormCallArity(name: String, level: () -> ElixirLanguageLevel): ArityKnowledge? =
+    if (name == "for" || name == "with") ArityKnowledge.Open(1) else specialFormArity(name, level)
 
 /**
  * Whether [name] with nothing given to it is a special form, as `__MODULE__` is, and so no variable. `for`, `with` and
