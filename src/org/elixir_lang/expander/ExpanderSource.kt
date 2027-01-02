@@ -673,7 +673,7 @@ internal sealed class ExpanderSource private constructor(private val reads: Read
     /** Whether [element] is in the first argument of a call of `over`, written in its brackets or piped into it. */
     private fun isOversFirstArgument(element: PsiElement): Boolean {
         // A call piped into takes its pipe's place as an argument, as `count` in `b.id |> count() |> over()`.
-        val argument = if (element is Call && CallImpl.isPipedInto(element)) element.parent else element
+        val argument = generateSequence(element, CallImpl::pipeEndingIn).last()
         val over = Keys.call(argument)?.takeIf { ectoName(it) == "over" } ?: return false
 
         return SyntacticCall.firstPrimaryArgument(over)?.let { PsiTreeUtil.isAncestor(it, argument, false) } == true

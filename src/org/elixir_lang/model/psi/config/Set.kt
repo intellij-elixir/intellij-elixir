@@ -23,10 +23,12 @@ import org.elixir_lang.psi.QuotableKeywordList
 import org.elixir_lang.psi.Quote
 import org.elixir_lang.psi.WholeNumber
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.impl.call.CallImpl.isPipe
 import org.elixir_lang.psi.impl.childExpressions
 import org.elixir_lang.psi.impl.completeKeywordEntries
 import org.elixir_lang.psi.impl.keywordEntries
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
+import org.elixir_lang.psi.operation.Arrow
 
 /** A first-level [key] of [app] that a `config/2,3` call sets to [value], the key written at [element]. */
 class Set(val app: String, val key: WrittenKey, val element: PsiElement, val value: PsiElement) {
@@ -98,7 +100,7 @@ class Set(val app: String, val key: WrittenKey, val element: PsiElement, val val
         private fun mayBeConfig(element: PsiElement): Boolean {
             val value = element.stripAccessExpressionAndParentheses()
             if (value is ElixirList || value is QuotableKeywordList) return true
-            Keys.pipedInto(value)?.let { return mayBeConfig(it) }
+            givenBy(value)?.let { return mayBeConfig(it) }
             if (notAList(value)) return false
             val candidates = branchCandidates(value) ?: return true
 
@@ -112,9 +114,13 @@ class Set(val app: String, val key: WrittenKey, val element: PsiElement, val val
         @RequiresReadLock
         private fun runsConfig(element: PsiElement): Boolean =
             when (val value = element.stripAccessExpressionAndParentheses()) {
-                is Call -> Keys.pipedInto(value)?.let(::runsConfig) ?: isConfigCall(value)
+                is Call -> givenBy(value)?.let(::runsConfig) ?: isConfigCall(value)
                 else -> false
             }
+
+        /** The call whose value [value], a pipe, gives: the one on its right. */
+        private fun givenBy(value: PsiElement): Call? =
+            (value as? Arrow)?.takeIf { it.isPipe() }?.rightOperand()?.stripAccessExpressionAndParentheses() as? Call
 
         /** [file]'s last expression where, as written, it may be a list, which [returned] decides. */
         @RequiresReadLock

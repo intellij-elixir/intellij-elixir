@@ -170,7 +170,7 @@ internal class TemplateRun private constructor(
                     Effect.NONE
                 // Expanded as written, it would be a call with the splice as one argument.
                 call.primaryArguments().orEmpty().any { it?.isUnquoteSplicingArgument() == true } -> Effect.OPAQUE
-                else -> when (expanded(run, if (CallImpl.isPipedInto(call)) call.parent else call, env)) {
+                else -> when (expanded(run, generateSequence<PsiElement>(call, CallImpl::pipeInto).last(), env)) {
                     null -> Effect.OPAQUE
                     env -> Effect.NONE
                     else -> Effect.CHANGES

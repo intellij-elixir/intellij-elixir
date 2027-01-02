@@ -52,6 +52,19 @@ class ParameterHighlightTest : PlatformTestCase() {
     fun testAnArgumentOfAPipedCallIsTheParameterAfterTheOneThePipeFills() =
         assertHighlighted("b", definer("x |> f(y<caret>)"), index = 0)
 
+    fun testAnArgumentOfAPipedCallInParenthesesIsTheParameterAfterTheOneThePipeFills() {
+        for (call in listOf("x |> (f(y<caret>))", "x |> ((f(y<caret>)))", "x |> (f(y<caret>) |> g())", "x |> ((f(y<caret>) |> g()) |> g())")) {
+            assertHighlighted("b", definer(call), index = 0)
+        }
+    }
+
+    /** A call on a pipe's left gets nothing from that pipe, in parentheses or not. */
+    fun testAnArgumentOfAPipesLeftOperandIsAtItsPosition() {
+        for (call in listOf("f(y<caret>, z) |> g()", "(f(y<caret>, z)) |> g()", "(f(y<caret>, z) |> g()) |> g()")) {
+            assertHighlighted("a", definer(call), index = 0)
+        }
+    }
+
     /** A pipe fills the outermost parentheses, so the primary arguments of `g(y)(z)` keep their positions. */
     fun testAnArgumentOfAPipedCallWithSecondaryArgumentsIsAtItsPosition() =
         assertHighlighted("a", definer("x |> g(y<caret>)(z)"), index = 0)

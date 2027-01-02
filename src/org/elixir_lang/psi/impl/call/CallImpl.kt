@@ -773,17 +773,51 @@ object CallImpl {
     fun hasPrimaryPipe(call: Call): Boolean = call.secondaryArity() == null && isPipedInto(call)
 
     /**
-     * Whether [call] is the right operand of a pipe, which prepends the left operand's value to its arguments. The left
-     * operand gains no argument.
+     * Whether a pipe puts a value first in [call]'s arguments: it is a pipe's right operand, or in `a |> (b() |> c())` the
+     * `b()`. A call on a pipe's left gains no argument from that pipe, and a pipe is given none itself.
      */
     @RequiresReadLock
     @Contract(pure = true)
     @JvmStatic
-    fun isPipedInto(call: Call): Boolean {
-        val parent = call.parent
+    fun isPipedInto(call: Call): Boolean = !call.isPipe() && pipeInto(call) != null
 
-        return parent.isPipe() && (parent as Arrow).rightOperand()?.let { call.isEquivalentTo(it) } == true
+    /** What a pipe puts first in [call]'s arguments, as written; `null` where [isPipedInto] is false or it isn't written yet. */
+    @RequiresReadLock
+    @Contract(pure = true)
+    fun valuePipedInto(call: Call): PsiElement? = if (call.isPipe()) null else pipeInto(call)?.leftOperand()
+
+    /** The call that [element], a pipe, gives its left operand to: the `b()` of `a |> b()` and of `a |> (b() |> c())`. */
+    @RequiresReadLock
+    @Contract(pure = true)
+    fun callPipedInto(element: PsiElement): Call? =
+        (element as? Arrow)?.takeIf { it.isPipe() }?.rightOperand()?.let(::firstPiped)
+
+    private tailrec fun firstPiped(element: PsiElement): Call? {
+        val expression = element.stripAccessExpressionAndParentheses()
+
+        return if (expression.isPipe()) firstPiped((expression as Arrow).leftOperand() ?: return null) else expression as? Call
     }
+
+    /** The pipe whose right operand is [element], through any parentheses. */
+    @RequiresReadLock
+    @Contract(pure = true)
+    internal fun pipeEndingIn(element: PsiElement): Arrow? =
+        pipeAround(element)?.takeIf { it.endsIn(element) }
+
+    /** The pipe that gives [element] its left operand: in `a |> (b() |> c())`, the outer one for `b()` and for `b() |> c()`. */
+    @RequiresReadLock
+    @Contract(pure = true)
+    internal tailrec fun pipeInto(element: PsiElement): Arrow? {
+        val pipe = pipeAround(element) ?: return null
+
+        return if (pipe.endsIn(element)) pipe else pipeInto(pipe)
+    }
+
+    private fun Arrow.endsIn(element: PsiElement): Boolean =
+        rightOperand()?.stripAccessExpressionAndParentheses() === element
+
+    private fun pipeAround(element: PsiElement): Arrow? =
+        (element.withAccessExpressionAndParentheses().parent as? Arrow)?.takeIf { it.isPipe() }
 
     @RequiresReadLock
     @Contract(pure = true)

@@ -24,7 +24,6 @@ import org.elixir_lang.psi.impl.elements
 import org.elixir_lang.psi.impl.enclosingMacroCall
 import org.elixir_lang.psi.impl.moduleName
 import org.elixir_lang.psi.impl.stripAccessExpression
-import org.elixir_lang.psi.operation.Infix
 import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.operation.Operation
 import org.elixir_lang.psi.operation.When
@@ -155,7 +154,7 @@ interface SyntacticCall {
         @RequiresReadLock
         @JvmStatic
         fun firstPrimaryArgument(call: Call): PsiElement? =
-            if (CallImpl.hasPrimaryPipe(call)) (call.parent as Infix).leftOperand() else call.primaryArguments()?.firstOrNull()
+            if (CallImpl.hasPrimaryPipe(call)) CallImpl.valuePipedInto(call) else call.primaryArguments()?.firstOrNull()
     }
 }
 

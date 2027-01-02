@@ -71,6 +71,23 @@ class OperatorQuickDocumentationTest : QuickDocumentationTestCase() {
     fun testTheDefinitionOfAnInfixOperatorDocumentsItWithTheExpanderOn() =
         withTheExpanderOn(::testTheDefinitionOfAnInfixOperatorDocumentsIt)
 
+    /** A pipe passes the value on to its first call and takes none itself, so a pipe piped into is still `|>/2`. */
+    fun testThePipeOfAPipedIntoParenthesesDocumentsThePipe() {
+        for (call in listOf("add(1) |<caret>> total()", "(add(1) |<caret>> total())", "((add(1) |<caret>> total()))")) {
+            myFixture.configureByText(
+                "operator_quick_doc.ex",
+                "defmodule Pipes do\n  @doc \"Pipes.\"\n  defmacro left |> right, do: {left, right}\n\n  def run(l), do: l |> $call\nend\n"
+            )
+
+            val documentation = quickDocumentationAtCaret()
+
+            assertTrue("$call, got: $documentation", documentation.orEmpty().contains("Pipes."))
+        }
+    }
+
+    fun testThePipeOfAPipedIntoParenthesesDocumentsThePipeWithTheExpanderOn() =
+        withTheExpanderOn(::testThePipeOfAPipedIntoParenthesesDocumentsThePipe)
+
     /** The `/` of a capture's `name/arity` calls nothing, so a caret at it documents no division. */
     fun testASlashOfACaptureDocumentsNoDivision() = assertSlashOfACapture()
 

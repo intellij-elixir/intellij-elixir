@@ -1211,6 +1211,20 @@ class StoredStubTest : PlatformTestCase() {
         assertEquals(File.VERSION * 1000 + AtomName.VERSION, File.INSTANCE.stubVersion)
     }
 
+    fun testAFormInParenthesesIsStoredAsWithoutThem() {
+        val forms = listOf(
+            "defmodule Foo do\nend\n" to listOf("defmodule (Foo) do\nend\n", "defmodule ((Foo)) do\nend\n"),
+            "defmodule Foo.Bar do\nend\n" to listOf("defmodule (Foo).Bar do\nend\n", "defmodule (Foo.Bar) do\nend\n"),
+            "Foo |> defmodule do\nend\n" to listOf("Foo |> (defmodule do\nend)\n", "(Foo) |> ((defmodule do\nend))\n"),
+            "defprotocol Foo do\nend\n" to listOf("defprotocol (Foo) do\nend\n"),
+            "defimpl P, for: X do\nend\n" to listOf("defimpl (P), for: X do\nend\n", "defimpl P, for: (X) do\nend\n"),
+            "defimpl P, for: [A, B] do\nend\n" to listOf("defimpl P, for: [(A), B] do\nend\n", "defimpl P, for: ([A, ((B))]) do\nend\n"),
+            "alias X.{P}\ndefimpl P, for: T do\nend\n" to listOf("alias X.{(P)}\ndefimpl P, for: T do\nend\n"),
+        )
+
+        for ((plain, parenthesized) in forms) for (source in parenthesized) assertStoredAlike(source, plain)
+    }
+
     private fun assertCanonicalNames(source: String, vararg expected: String) {
         val file = myFixture.configureByText("canonical.ex", source)
 

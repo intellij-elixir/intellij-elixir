@@ -371,6 +371,9 @@ class GenServerDispatchTest : PlatformTestCase() {
         Send("self() |> send(:<caret>load)", listOf(LOAD), LOAD),
         Send("self() |> send(:<caret>unknown)", listOf(INFO), INFO),
         Send("pid |> send(:<caret>unknown)", listOf(INFO)),
+        Send("pid |> (GenServer.call(:<caret>pop, 5000))", CALLS, POP),
+        Send("pid |> ((GenServer.call(:<caret>pop, 5000)))", CALLS, POP),
+        Send("pid |> (GenServer.call(:<caret>pop, 5000) |> inspect())", CALLS, POP),
         Send("pid |> GenServer.call(:pop, :<caret>infinity)", CALLS),
         Send("pid |> GenServer.call({:pop, 1}, :<caret>infinity)", CALLS),
     )

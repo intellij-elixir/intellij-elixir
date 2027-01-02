@@ -53,16 +53,14 @@ class NestedModuleGesturesTest : ExpanderSettingTestCase() {
 
     /** A piped `defmodule` is named by the piped value. */
     fun testAPipedModulesFunctionIsKeyedToThePipedModule() {
-        myFixture.configureByText("piped.ex", "Outer |> defmodule do\n  def <caret>f(x), do: x\nend\n")
+        assertEquals(listOf("Outer.f/1"), symbolsOfTheClauseAtCaret("Outer |> defmodule do\n  def <caret>f(x), do: x\nend\n"))
+    }
 
-        val symbols = readAction {
-            generateSequence(myFixture.file.findElementAt(myFixture.caretOffset)) { it.parent }
-                .filterIsInstance<Call>()
-                .first { CallDefinitionClause.`is`(it) }
-                .let(FunctionSymbol::fromClause)
+    /** A piped `defmodule` in parentheses is named by the piped value too. */
+    fun testAPipedModuleInParenthesesIsKeyedToThePipedModule() {
+        for (piped in listOf("Outer |> (defmodule do\n  def <caret>f(x), do: x\nend)\n", "(Outer) |> ((defmodule do\n  def <caret>f(x), do: x\nend))\n")) {
+            assertEquals(piped, listOf("Outer.f/1"), symbolsOfTheClauseAtCaret(piped))
         }
-
-        assertEquals(listOf("Outer.f/1"), symbols.map { "${it.moduleName}.${it.name}/${it.arity}" })
     }
 
     fun testFindUsagesAtANestedProtocolsFunction() {
@@ -159,6 +157,17 @@ class NestedModuleGesturesTest : ExpanderSettingTestCase() {
             listOf("def g(x), do: x", "def f(x), do: x", "def short, do: Inner.f(1)", "def top, do: Inner.g(1)"),
             listOf("inner.ex", "outer.ex", "use.ex").flatMap(::fileLines)
         )
+    }
+
+    private fun symbolsOfTheClauseAtCaret(source: String): List<String> {
+        myFixture.configureByText("piped.ex", source)
+
+        return readAction {
+            generateSequence(myFixture.file.findElementAt(myFixture.caretOffset)) { it.parent }
+                .filterIsInstance<Call>()
+                .first { CallDefinitionClause.`is`(it) }
+                .let(FunctionSymbol::fromClause)
+        }.map { "${it.moduleName}.${it.name}/${it.arity}" }
     }
 
     private fun assertRenamedToG() {

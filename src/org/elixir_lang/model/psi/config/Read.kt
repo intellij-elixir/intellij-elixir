@@ -14,7 +14,6 @@ import org.elixir_lang.psi.impl.call.CallImpl
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.impl.written
-import org.elixir_lang.psi.operation.Infix
 
 /**
  * A candidate read of [app]'s first-level [key], written at [element]: the key's argument, or the whole [call] for
@@ -87,13 +86,8 @@ class Read(val app: ReadApp, val key: WrittenKey, val element: PsiElement, val c
         internal fun arguments(call: Call): List<PsiElement> {
             if (CallDefinitionClause.isHead(call)) return emptyList()
 
-            val own = call.finalArguments().orEmpty().map { it.stripAccessExpressionAndParentheses() }
-
-            return if (CallImpl.isPipedInto(call)) {
-                listOfNotNull((call.parent as Infix).leftOperand()?.stripAccessExpressionAndParentheses()) + own
-            } else {
-                own
-            }
+            return (listOfNotNull(CallImpl.valuePipedInto(call)) + call.finalArguments().orEmpty())
+                .map { it.stripAccessExpressionAndParentheses() }
         }
 
         /**
