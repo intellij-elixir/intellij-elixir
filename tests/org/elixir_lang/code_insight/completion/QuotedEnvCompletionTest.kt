@@ -46,6 +46,11 @@ class QuotedEnvCompletionTest : ExpanderSettingTestCase() {
         assertContainsElements(offered(ALIAS_AT_PARENTHESES), "trim_it", "trim_too")
     }
 
+    /** What `unquote(:trim_it)(1)` calls may store any alias, but the module the quote is injected into says which. */
+    fun testAnAliasInTheQuoteAfterACallOfAnUnquotedNameIsOfferedWithTheExpanderOn() = withTheExpanderOn {
+        assertContainsElements(offered(MODULE_AFTER_AN_UNQUOTED_CALL), "trim_it", "trim_too")
+    }
+
     fun testAnAliasInTheQuoteAtALinesEndIsOfferedOnTheWalk() = onTheWalk {
         assertContainsElements(offered(ALIAS_AT_LINE_END), "trim_it", "trim_too")
     }
@@ -380,6 +385,25 @@ class QuotedEnvCompletionTest : ExpanderSettingTestCase() {
                 quote do
                   alias Lib, as: L
                   def run(x), do: L.<caret>(x)
+                end
+              end
+            end
+
+            defmodule User do
+              use Provider
+            end
+        """
+
+        /** `Lib.|(x)` in a `quote` after a call of the name an `unquote` gives. */
+        const val MODULE_AFTER_AN_UNQUOTED_CALL = """
+            defmodule Provider do
+              defmacro __using__(_) do
+                quote do
+                  import Lib, only: [trim_it: 1]
+
+                  unquote(:trim_it)(1)
+
+                  def run(x), do: Lib.<caret>(x)
                 end
               end
             end

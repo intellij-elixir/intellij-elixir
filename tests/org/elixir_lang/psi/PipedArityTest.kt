@@ -7,6 +7,14 @@ import org.elixir_lang.psi.call.Call
 
 /** A value piped into a call counts as it does written first in the call's last arguments. */
 class PipedArityTest : PlatformTestCase() {
+    fun testAPipedValueCountsInASecondArgumentList() {
+        assertFinalArity(2, "x", "unquote(f)(b)")
+        assertFinalArity(2, "1", "M.unquote(f)(2)")
+        assertFinalArity(1, "x", "unquote(f)()")
+        assertFinalArity(2, "x", "unquote(f)() do\n  1\nend")
+        assertFinalArity(2, "x", "unquote(f)(do: 1)")
+    }
+
     fun testASecondArgumentListCountsItsOwnWithNoPipe() {
         assertFinalArity(1, null, "unquote(f)(b)")
         assertFinalArity(1, null, "M.unquote(f)(2)")

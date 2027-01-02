@@ -836,11 +836,7 @@ object CallImpl {
     @JvmStatic
     fun resolvedSecondaryArity(call: Call): Int? =
         call.secondaryArity()?.let { secondaryArity ->
-            if (call.doBlock != null) {
-                secondaryArity + 1
-            } else {
-                secondaryArity
-            }
+            secondaryArity + (if (call.doBlock != null) 1 else 0) + (if (isPipedInto(call)) 1 else 0)
         }
 
     // Private Functions

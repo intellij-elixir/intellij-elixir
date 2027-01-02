@@ -255,7 +255,7 @@ object Unquote {
     fun arity(call: Call): ArityInterval {
         val unquoted = call is Qualified && isQualified(call)
         val counted = if (unquoted) {
-            (call.resolvedSecondaryArity() ?: 0) + if (CallImpl.isPipedInto(call)) 1 else 0
+            call.resolvedSecondaryArity() ?: if (CallImpl.isPipedInto(call)) 1 else 0
         } else {
             call.resolvedPrimaryArity() ?: 0
         }
