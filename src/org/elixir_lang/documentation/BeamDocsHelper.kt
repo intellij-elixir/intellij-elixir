@@ -10,6 +10,7 @@ import org.elixir_lang.beam.BeamReader
 import org.elixir_lang.beam.CompiledIdentity
 import org.elixir_lang.beam.psi.Module
 import org.elixir_lang.beam.psi.callDefinition
+import org.elixir_lang.beam.psi.impl.ModuleElementImpl
 import org.elixir_lang.declaration.CompiledOrigin
 import org.elixir_lang.declaration.Presentation
 import org.elixir_lang.model.psi.callback.CallbackImplementation
@@ -41,9 +42,12 @@ object BeamDocsHelper {
     @RequiresReadLock
     fun headed(element: PsiElement, decompiled: FetchedDocs): FetchedDocs {
         val exported = element as? MaybeExported
-        val name = exported?.exportedName()
+        if (decompiled !is FetchedDocs.Arities || exported == null) return decompiled
 
-        if (decompiled !is FetchedDocs.Arities || exported == null || name == null) return decompiled
+        // The decompiled text's `defguard` exports no name.
+        val name = exported.exportedName()
+            ?: (element.getUserData(ModuleElementImpl.COMPILED_ELEMENT) as? BeamCallDefinition)?.takeIf { it.isExported }?.exportedName()
+            ?: return decompiled
 
         return BeamReader.read(element.containingFile.originalFile.virtualFile) { reader ->
             val docs = reader.documentation?.docs

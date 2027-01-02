@@ -63,6 +63,16 @@ class CompiledImplementationQuickDocumentationTest : QuickDocumentationTestCase(
     fun testAnImplementationOfACallbackAMacroWroteShowsItsDocsWithTheExpanderOn() =
         withTheExpanderOn(::testAnImplementationOfACallbackAMacroWroteShowsItsDocs)
 
+    fun testAGuardNamesItsMacroCallback() {
+        BeamOnly.addTo(myFixture)
+
+        assertNamed("CompiledGuards.is_small(a)", "Guards.is_small/1")
+        val documentation = documentationOf("CompiledGuards.is_small(a)")
+        assertTrue("Expected the callback's docs, got: $documentation", "Says whether it is small." in documentation)
+    }
+
+    fun testAGuardNamesItsMacroCallbackWithTheExpanderOn() = withTheExpanderOn(::testAGuardNamesItsMacroCallback)
+
     fun testAnImplementationKeepsItsOwnDoc() {
         BeamOnly.addTo(myFixture, sources = true)
         val documentation = documentationOf("CompiledImpl.documented(a)")

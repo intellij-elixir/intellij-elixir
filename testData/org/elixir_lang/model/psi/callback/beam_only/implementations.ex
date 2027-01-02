@@ -89,3 +89,10 @@ defmodule BeamOnly.CompiledMade do
   @impl true
   def walk(x), do: x
 end
+
+defmodule BeamOnly.CompiledGuards do
+  @behaviour BeamOnly.Guards
+
+  @impl true
+  defguard is_small(x) when x < 10
+end
