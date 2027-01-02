@@ -443,6 +443,9 @@
 
 ### Bug Fixes
 
+- [#5321](https://github.com/intellij-elixir/intellij-elixir/pull/5321) [@sh41](https://github.com/sh41)
+  - **Opening a project lists the Mix projects in it that have no module, and Add modules makes one for each.** Refs [#5193](https://github.com/intellij-elixir/intellij-elixir/issues/5193).
+  - A `mix.exs` in a folder inside the project now counts as a Mix project only beside a `lib` or `apps` folder and a `.formatter.exs`, `.gitignore`, README or `mix.lock`. An umbrella's apps and folders that already have a module need neither. To give any other folder a module, add what is missing or, in IntelliJ IDEA, use File > New > Module from Existing Sources.
 - [#5319](https://github.com/intellij-elixir/intellij-elixir/pull/5319) [@sh41](https://github.com/sh41)
   - **With "Run the expander" on, Go to Implementation on a protocol, or on one of its functions, no longer runs every file with a `defimpl`, which took up to 10 seconds in a small project, and typing while it searches doesn't wait for it.** Completing a function's name, highlighting the usages of the name at the caret and renaming a function that templates call no longer decompile modules to follow a `use`, and a template you open is analysed ahead of what closed files wait for. Fixes [#5236](https://github.com/intellij-elixir/intellij-elixir/issues/5236).
   - **`Mod.unquote(name)()` in a function or a test is no longer reported as not resolving.** Fixes [#4801](https://github.com/intellij-elixir/intellij-elixir/issues/4801).
