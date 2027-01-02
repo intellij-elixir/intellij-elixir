@@ -30,6 +30,7 @@ class ExpressionDocInjectorTest : PlatformTestCase() {
     fun testModuledoc() = assertMarkdown("@moduledoc \"text\"")
     fun testTypedoc() = assertMarkdown("@typedoc \"text\"")
     fun testDeprecated() = assertMarkdown("@doc deprecated: \"text\"")
+    fun testDeprecatedInParentheses() = listOf("(\"text\")", "((\"text\"))").forEach { assertMarkdown("@doc deprecated: $it") }
     fun testQuotedDeprecated() = assertMarkdown("@doc \"deprecated\": \"text\"")
 
     private fun assertEveryOperandShape() {

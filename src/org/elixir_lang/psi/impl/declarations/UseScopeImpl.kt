@@ -21,7 +21,6 @@ import org.elixir_lang.psi.call.name.Function.*
 import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.impl.call.CallImpl.hasDoBlockOrKeyword
 import org.elixir_lang.psi.impl.call.confirms
-import org.elixir_lang.psi.impl.call.macroDefinitionClauseForArgument
 import org.elixir_lang.psi.impl.moduleWithDependentsScope
 import org.elixir_lang.psi.operation.capture.NonNumeric
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
@@ -112,12 +111,6 @@ object UseScopeImpl {
                     val ancestorCall = ancestor
 
                     if (CallDefinitionClause.`is`(ancestorCall)) {
-                        val macroDefinitionClause = ancestorCall.macroDefinitionClauseForArgument()
-
-                        if (macroDefinitionClause != null) {
-                            ancestor = macroDefinitionClause
-                        }
-
                         break
                     } else if (DeclaringForm.shapedForm(ancestorCall) == Form.DELEGATION) {
                         break

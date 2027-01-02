@@ -31,6 +31,7 @@ import org.elixir_lang.psi.QuoteMacro
 import org.elixir_lang.psi.Unquote
 import org.elixir_lang.psi.__module__.isInBody
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.call.StubBased
 import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Function.IMPORT
 import org.elixir_lang.psi.call.name.Function.REQUIRE
@@ -347,10 +348,15 @@ private fun qualifierModule(call: Qualified, names: ModuleNames): String? =
 @RequiresReadLock
 private fun written(call: Qualified): String = call.resolvedModuleName().let { Module.atom(it) ?: it }
 
-/** The module of [modules] whose macro [call] reaches, and what [macroStore] says it does; `null` where it reaches none. */
+/**
+ * The module of [modules] whose macro [call] reaches, and what [macroStore] says it does; `null` where it reaches none, as
+ * `unquote(f)(b)`, which calls what `f` names.
+ */
 @RequiresReadLock
 private fun reached(call: Call, modules: List<String>, names: ModuleNames): Pair<String, MacroStore>? {
     val name = call.functionName() ?: return null
+    // Asking a call with a stub for its argument lists would load its file.
+    if ((call as? StubBased<*>)?.stub == null && call.secondaryArguments() != null) return null
 
     return reached(modules, name, call.resolvedFinalArity(), names.level)
 }

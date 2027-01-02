@@ -3,16 +3,16 @@ package org.elixir_lang.model.psi.atom
 import com.intellij.psi.PsiElement
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager.getCachedValue
+import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.lowering.textStamp
 import org.elixir_lang.psi.ArityInterval
 import org.elixir_lang.psi.Destructure
-import org.elixir_lang.psi.ElixirAccessExpression
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.ElixirList
 import org.elixir_lang.psi.ElixirTuple
-import org.elixir_lang.psi.ElixirUnmatchedExpression
 import org.elixir_lang.psi.QualifiableAlias
+import org.elixir_lang.psi.QuotableKeywordList
 import org.elixir_lang.psi.WholeNumber
 import org.elixir_lang.psi.__MODULE__
 import org.elixir_lang.psi.__module__.enclosingQuote
@@ -22,9 +22,10 @@ import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.expanderAnswers
 import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.call.finalArguments
+import org.elixir_lang.psi.impl.elements
 import org.elixir_lang.psi.impl.maybeModularNameToModulars
 import org.elixir_lang.psi.impl.quotedAtomValue
-import org.elixir_lang.psi.impl.stripAccessExpression
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.impl.toBigInteger
 import org.elixir_lang.psi.writtenLength
 
@@ -66,29 +67,19 @@ private fun ElixirAtom.computeMfaReferenceDecision(): MfaReferenceDecision {
 }
 
 @RequiresReadLock
-private fun ElixirAtom.tupleContext(): MfaReferenceDecision {
-    val accessExpression = parent as? ElixirAccessExpression ?: return NOT_MFA
-
-    return when (val grandparent = accessExpression.parent) {
-        is ElixirTuple -> tupleContext(grandparent, accessExpression)
-        is ElixirUnmatchedExpression -> {
-            val tuple = grandparent.parent as? ElixirTuple ?: return NOT_MFA
-            tupleContext(tuple, grandparent)
-        }
-        else -> NOT_MFA
-    }
-}
+private fun ElixirAtom.tupleContext(): MfaReferenceDecision =
+    PsiTreeUtil.getParentOfType(this, ElixirTuple::class.java)?.let { tupleContext(it, this) } ?: NOT_MFA
 
 private val NOT_MFA = MfaReferenceDecision(null)
 
 /** A tag such as `:error` names no module, so a tuple starting with one is data, not an MFA. */
 @RequiresReadLock
-private fun tupleContext(tuple: ElixirTuple, atomWrapper: PsiElement): MfaReferenceDecision {
-    val tupleChildren = tuple.children.filter { it is ElixirAccessExpression || it is ElixirUnmatchedExpression }
+private fun tupleContext(tuple: ElixirTuple, atom: ElixirAtom): MfaReferenceDecision {
+    val (module, function, arguments) = tuple.elements().takeIf { it.size == 3 } ?: return NOT_MFA
 
-    if (tupleChildren.size != 3 || tupleChildren[1] !== atomWrapper) return NOT_MFA
+    if (Destructure.matched(function).none { it === atom }) return NOT_MFA
 
-    val moduleElement = moduleElement(tupleChildren[0].stripAccessExpression()) ?: return NOT_MFA
+    val moduleElement = moduleElement(module) ?: return NOT_MFA
 
     val until = expanderAnswers(tuple)
     val namesModule = moduleElement
@@ -97,7 +88,7 @@ private fun tupleContext(tuple: ElixirTuple, atomWrapper: PsiElement): MfaRefere
 
     return MfaReferenceDecision(
         context = if (namesModule) {
-            MfaReferenceContext(moduleElement, extractArity(tupleChildren[2].stripAccessExpression()))
+            MfaReferenceContext(moduleElement, extractArity(arguments))
         } else {
             null
         },
@@ -115,9 +106,9 @@ private fun ElixirAtom.applyContext(): MfaReferenceContext? {
     if (finalArguments.size != 3) return null
     if (Destructure.matched(finalArguments[1]).none { it === this }) return null
 
-    val moduleElement = moduleElement(finalArguments[0].stripAccessExpression()) ?: return null
+    val moduleElement = moduleElement(finalArguments[0].stripAccessExpressionAndParentheses()) ?: return null
 
-    return MfaReferenceContext(moduleElement, extractArity(finalArguments[2].stripAccessExpression()))
+    return MfaReferenceContext(moduleElement, extractArity(finalArguments[2].stripAccessExpressionAndParentheses()))
 }
 
 /** An atom with no value would resolve as a pattern over module names. A `__MODULE__` in a `quote` is its caller's module. */
@@ -134,5 +125,6 @@ private fun extractArity(element: PsiElement): ArityInterval =
     when (element) {
         is WholeNumber -> element.toBigInteger()?.toInt()?.let(ArityInterval::exactly)
         is ElixirList -> element.writtenLength()
+        is QuotableKeywordList -> ArityInterval.exactly(element.quotableKeywordPairList().size)
         else -> null
     } ?: ArityInterval.ANY

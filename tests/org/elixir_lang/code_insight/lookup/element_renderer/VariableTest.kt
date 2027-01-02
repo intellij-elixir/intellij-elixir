@@ -48,6 +48,14 @@ class VariableTest : PlatformTestCase() {
         )
     }
 
+    fun testAVariableInParenthesesKeepsItsMatchAsTailText() {
+        for (variable in listOf("(total)", "((total))")) {
+            myFixture.configureByText("parenthesized.ex", "defmodule M do\n  def run do\n    tally = 2\n    $variable = 1\n\n    t<caret>\n  end\nend\n")
+
+            assertEquals("$variable = 1", offered("total").tailText.orEmpty().trim())
+        }
+    }
+
     override fun getTestDataPath(): String =
         "testData/org/elixir_lang/code_insight/lookup/element_renderer/variable"
 
@@ -57,6 +65,11 @@ class VariableTest : PlatformTestCase() {
      */
     private fun presentationOf(name: String): LookupElementPresentation {
         myFixture.configureByFile("issue_496.ex")
+
+        return offered(name)
+    }
+
+    private fun offered(name: String): LookupElementPresentation {
         myFixture.complete(CompletionType.BASIC)
 
         val elements = myFixture.lookupElements

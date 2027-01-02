@@ -107,6 +107,19 @@ class CallsTest : LoweringTestCase() {
 
     fun testAPlainCallTakesItsArgumentsAndKeywords() = assertLowers("foo 1, a: 1, b: 2", "{:foo, [line: 1, column: 1], [1, [a: 1, b: 2]]}")
 
+    fun testAPlainCallsKeywordValueInParenthesesKeepsThem() {
+        assertLowers(
+            "f a: (b)",
+            "1.17.3" to "{:f, [line: 1, column: 1], [[a: {:b, [line: 1, column: 7], nil}]]}",
+            "1.20.4" to "{:f, [line: 1, column: 1], [[a: {:b, [parens: [closing: [line: 1, column: 8], line: 1, column: 6], line: 1, column: 7], nil}]]}",
+        )
+        assertLowers(
+            "f a: (not b)",
+            "1.13.4" to "{:f, [line: 1, column: 1], [[a: {:__block__, [closing: [line: 1, column: 12], line: 1, column: 6], [{:not, [line: 1, column: 7], [{:b, [line: 1, column: 11], nil}]}]}]]}",
+            "1.17.3" to "{:f, [line: 1, column: 1], [[a: {:__block__, [], [{:not, [line: 1, column: 7], [{:b, [line: 1, column: 11], nil}]}]}]]}",
+        )
+    }
+
     fun testAnInterpolatedKeywordKeyInAPlainCallIsConvertedToAnAtom() = assertLowers(
         "foo \"a#{1}\": 2",
         "1.11.4" to "{:foo, [line: 1, column: 1], [[{{{:., [line: 1, column: 5], [:erlang, :binary_to_atom]}, [format: :keyword, line: 1, column: 5], [{:<<>>, [line: 1, column: 5], [\"a\", {:\"::\", [line: 1, column: 7], [{{:., [line: 1, column: 7], [Kernel, :to_string]}, [closing: [line: 1, column: 10], line: 1, column: 7], [1]}, {:binary, [line: 1, column: 7], nil}]}]}, :utf8]}, 2}]]}",
@@ -186,6 +199,14 @@ class CallsTest : LoweringTestCase() {
         "1.11.4" to "{{:., [line: 1, column: 4], [Access, :get]}, [line: 1, column: 4], [[1], 0]}",
         "1.12.3" to "{{:., [closing: [line: 1, column: 6], line: 1, column: 4], [Access, :get]}, [closing: [line: 1, column: 6], line: 1, column: 4], [[1], 0]}",
         "1.15.8" to "{{:., [from_brackets: true, closing: [line: 1, column: 6], line: 1, column: 4], [Access, :get]}, [from_brackets: true, closing: [line: 1, column: 6], line: 1, column: 4], [[1], 0]}",
+    )
+
+    fun testParenthesesAroundAnAccessedAttributeAddParensFrom118() = assertLowers(
+        "(@a)[0]",
+        "1.14.5" to "{{:., [closing: [line: 1, column: 7], line: 1, column: 5], [Access, :get]}, [closing: [line: 1, column: 7], line: 1, column: 5], [{:@, [line: 1, column: 2], [{:a, [line: 1, column: 3], nil}]}, 0]}",
+        "1.15.8" to "{{:., [from_brackets: true, closing: [line: 1, column: 7], line: 1, column: 5], [Access, :get]}, [from_brackets: true, closing: [line: 1, column: 7], line: 1, column: 5], [{:@, [line: 1, column: 2], [{:a, [line: 1, column: 3], nil}]}, 0]}",
+        "1.17.3" to "{{:., [from_brackets: true, closing: [line: 1, column: 7], line: 1, column: 5], [Access, :get]}, [from_brackets: true, closing: [line: 1, column: 7], line: 1, column: 5], [{:@, [line: 1, column: 2], [{:a, [line: 1, column: 3], nil}]}, 0]}",
+        "1.20.4" to "{{:., [from_brackets: true, closing: [line: 1, column: 7], line: 1, column: 5], [Access, :get]}, [from_brackets: true, closing: [line: 1, column: 7], line: 1, column: 5], [{:@, [parens: [closing: [line: 1, column: 4], line: 1, column: 1], line: 1, column: 2], [{:a, [line: 1, column: 3], nil}]}, 0]}",
     )
 
     fun testBracketAccessOnAnIdentifierHasFromBracketsLaterThanOnAnExpression() = assertLowers(

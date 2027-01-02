@@ -23,8 +23,7 @@ import org.elixir_lang.psi.impl.call.oneLinerDoValue
 import org.elixir_lang.psi.impl.elements
 import org.elixir_lang.psi.impl.enclosingMacroCall
 import org.elixir_lang.psi.impl.moduleName
-import org.elixir_lang.psi.impl.stripAccessExpression
-import org.elixir_lang.psi.operation.Infix
+import org.elixir_lang.psi.impl.withAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.operation.Operation
 import org.elixir_lang.psi.operation.When
@@ -40,7 +39,7 @@ import org.elixir_lang.structure_view.element.Type
  * resolves a reference.
  */
 interface SyntacticCall {
-    enum class Shape { AT_UNQUALIFIED_NO_PARENTHESES, UNQUALIFIED_NO_ARGUMENTS, UNQUALIFIED_PARENTHESES, OTHER }
+    enum class Shape { AT_UNQUALIFIED_NO_PARENTHESES, UNQUALIFIED_NO_ARGUMENTS, OTHER }
 
     val shape: Shape
 
@@ -91,8 +90,11 @@ interface SyntacticCall {
      */
     fun bareArgumentOf(): SyntacticCall?
 
-    /** The call whose one no-parentheses argument is this call or a list of it, as `defdelegate` holds its heads. */
+    /** The call whose arguments hold this call or a list of it, as `defdelegate` holds its heads. */
     fun headListOf(): SyntacticCall?
+
+    /** Whether this call is one of the heads that [delegation], a `defdelegate`, defines. */
+    fun isHeadOf(delegation: SyntacticCall): Boolean
 
     fun firstPrimaryArgumentText(): String?
 
@@ -155,7 +157,7 @@ interface SyntacticCall {
         @RequiresReadLock
         @JvmStatic
         fun firstPrimaryArgument(call: Call): PsiElement? =
-            if (CallImpl.hasPrimaryPipe(call)) (call.parent as Infix).leftOperand() else call.primaryArguments()?.firstOrNull()
+            if (CallImpl.hasPrimaryPipe(call)) CallImpl.valuePipedInto(call) else call.primaryArguments()?.firstOrNull()
     }
 }
 
@@ -167,7 +169,6 @@ private open class PsiBacked(val call: Call) : SyntacticCall {
         get() = when (call) {
             is AtUnqualifiedNoParenthesesCall<*> -> SyntacticCall.Shape.AT_UNQUALIFIED_NO_PARENTHESES
             is UnqualifiedNoArgumentsCall<*> -> SyntacticCall.Shape.UNQUALIFIED_NO_ARGUMENTS
-            is UnqualifiedParenthesesCall<*> -> SyntacticCall.Shape.UNQUALIFIED_PARENTHESES
             else -> SyntacticCall.Shape.OTHER
         }
 
@@ -203,19 +204,24 @@ private open class PsiBacked(val call: Call) : SyntacticCall {
 
     override fun enclosingQuote(): SyntacticCall? = enclosingQuoteOf(call, ::wrap)?.let(::wrap)
 
-    override fun argumentOf(): SyntacticCall? =
-        (call.parent as? Arguments)?.parent
+    override fun argumentOf(): SyntacticCall? = callOfArguments(call.withAccessExpressionAndParentheses().parent)
+
+    private fun callOfArguments(arguments: PsiElement?): SyntacticCall? =
+        (arguments as? Arguments)?.parent
             ?.let { if (it is ElixirMatchedParenthesesArguments) it.parent else it }
             ?.let { it as? Call }
             ?.let(::wrap)
 
-    override fun isMatchOperand(): Boolean = call.parent is Match
+    override fun isMatchOperand(): Boolean = call.withAccessExpressionAndParentheses().parent is Match
 
-    override fun guardOf(): SyntacticCall? =
-        (call.parent as? When)?.takeIf { it.leftOperand() === call }?.let(::wrap)
+    override fun guardOf(): SyntacticCall? {
+        val written = call.withAccessExpressionAndParentheses()
+
+        return (written.parent as? When)?.takeIf { it.leftOperand() === written }?.let(::wrap)
+    }
 
     override fun bareArgumentOf(): SyntacticCall? {
-        var element: PsiElement? = call.parent
+        var element: PsiElement? = call.withAccessExpressionAndParentheses().parent
 
         while (true) {
             element = when (element) {
@@ -233,21 +239,18 @@ private open class PsiBacked(val call: Call) : SyntacticCall {
     }
 
     override fun headListOf(): SyntacticCall? {
-        val parent = call.parent
-        val arguments = if (parent is ElixirList) {
-            parent.parent.let { it as? ElixirAccessExpression }?.parent
-        } else {
-            parent
-        }
+        val parent = call.withAccessExpressionAndParentheses().parent
 
-        return (arguments as? ElixirNoParenthesesOneArgument)?.parent?.let { it as? Call }?.let(::wrap)
+        return callOfArguments(if (parent is ElixirList) parent.withAccessExpressionAndParentheses().parent else parent)
     }
 
-    override fun firstPrimaryArgumentText(): String? = SyntacticCall.firstPrimaryArgument(call)?.text
+    override fun isHeadOf(delegation: SyntacticCall): Boolean = call in Delegation.heads((delegation as PsiBacked).call)
+
+    override fun firstPrimaryArgumentText(): String? = Alias.firstArgument(call)?.text
 
     override fun firstPrimaryArgumentModuleName(): ModuleName? =
-        SyntacticCall.firstPrimaryArgument(call)?.let { argument ->
-            moduleName(argument) ?: ModuleName(NO_VALUE, absolute = true).takeIf { argument.stripAccessExpression() is ElixirAtom }
+        Alias.firstArgument(call)?.let { argument ->
+            moduleName(argument) ?: ModuleName(NO_VALUE, absolute = true).takeIf { argument is ElixirAtom }
         }
 
     override fun firstPrimaryArgumentModuleNames(): List<ModuleName> =
@@ -261,10 +264,10 @@ private open class PsiBacked(val call: Call) : SyntacticCall {
 
     private fun moduleNameOrModuleVariable(element: PsiElement): ModuleName? =
         moduleName(element)
-            ?: MODULE_VARIABLE.takeIf { (element.stripAccessExpression() as? Call)?.let(__MODULE__::`is`) == true }
+            ?: MODULE_VARIABLE.takeIf { (element as? Call)?.let(__MODULE__::`is`) == true }
 
     override fun firstPrimaryArgumentUnquote(): SyntacticCall.Unquoted? {
-        val unquote = SyntacticCall.firstPrimaryArgument(call)?.stripAccessExpression() as? Call ?: return null
+        val unquote = Alias.firstArgument(call) as? Call ?: return null
         val unquoted = unquote.takeIf { Unquote.`is`(it) }?.let { Unquote.unquotedArgument(it) } ?: return null
         val quote = Unquote.escaped(unquoted, ::wrap) ?: return null
 
@@ -287,7 +290,7 @@ private open class PsiBacked(val call: Call) : SyntacticCall {
             Callback.`is`(this) -> Callback.head(call)?.let(::headName)
             Delegation.`is`(this) -> Delegation.head(call)?.let(::headName)
             Type.`is`(call) -> Type.head(call)?.let(::headName)
-            CallDefinitionHead.`is`(this) && CallDefinitionHead.enclosingDelegationCall(this) != null -> headName(call)
+            CallDefinitionHead.enclosingDelegationCall(this) != null -> headName(call)
             else ->
                 if (call is Named && call !is Operation) {
                     PsiNameIdentifierOwnerImpl.nameIdentifier(this, call)

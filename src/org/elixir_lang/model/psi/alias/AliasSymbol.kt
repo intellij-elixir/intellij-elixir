@@ -34,7 +34,6 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.name.Module.ELIXIR_PREFIX
 import org.elixir_lang.psi.impl.multipleAliasesMember
 import org.elixir_lang.psi.impl.namesAModule
-import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.reference.resolver.Module as ModuleResolver
 import java.util.*
 
@@ -112,13 +111,13 @@ class AliasSymbol(
         /** The Symbol of [directive]'s `as:`. */
         @RequiresReadLock
         fun named(directive: Call): AliasSymbol? =
-            Alias.asValue(directive)?.stripAccessExpression()?.let(::declaredBy)
+            Alias.asValue(directive)?.let(::declaredBy)
 
         /** The Symbol [element] declares where it is the `as:` value of an `alias` or `require`, a one-segment alias. */
         @RequiresReadLock
         fun declaredBy(element: PsiElement): AliasSymbol? =
             (element as? ElixirAlias)
-                ?.takeIf { Alias.asValueOf(it)?.stripAccessExpression() === it }
+                ?.takeIf { Alias.asValueOf(it) === it }
                 ?.let { AliasSymbol(it.containingFile, it.textRange, it.text) }
 
         /** The head of [alias], the outermost node of a name, where it is a use of the name an `as:` binds, and that `as:`'s Symbol. */
@@ -129,13 +128,13 @@ class AliasSymbol(
 
             val head = chainNodes(alias).last()
 
-            return LexicalAliases.asValueBinding(head)?.stripAccessExpression()?.let(::declaredBy)?.let { head to it }
+            return LexicalAliases.asValueBinding(head)?.let(::declaredBy)?.let { head to it }
         }
 
         /** The Symbol of the `as:` that binds [head], the head of the name of a component tag at [place]. */
         @RequiresReadLock
         fun usedInTag(place: PsiElement, head: String): AliasSymbol? =
-            LexicalAliases.named(place, head)?.asValue?.stripAccessExpression()?.let(::declaredBy)
+            LexicalAliases.named(place, head)?.asValue?.let(::declaredBy)
 
         /**
          * The declarations of the module the `alias` or `require` names whose `as:` value holds [element], read through

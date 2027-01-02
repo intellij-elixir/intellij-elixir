@@ -90,13 +90,15 @@ data class CallModule(val qualifier: Qualifier, val name: String, val arity: Int
     @RequiresReadLock
     private fun importedBy(file: PsiFile, modules: Collection<String>, macro: Boolean): Boolean =
         file.children.any { child ->
-            child is Call && child !is Qualified &&
-                when (val directive = child.functionName()) {
-                    IMPORT -> namesOneOf(child, modules) && confirms(child, KERNEL_SPECIAL_FORMS, directive) &&
-                        Import.Filter.of(child, ElixirLanguageLevelResolver.languageLevelFor(child), prior = null)
+            val call = child.stripAccessExpressionAndParentheses()
+
+            call is Call && call !is Qualified &&
+                when (val directive = call.functionName()) {
+                    IMPORT -> namesOneOf(call, modules) && confirms(call, KERNEL_SPECIAL_FORMS, directive) &&
+                        Import.Filter.of(call, ElixirLanguageLevelResolver.languageLevelFor(call), prior = null)
                             .admits(name, arity, macro)
-                    USE -> MIX_CONFIG in modules && namesOneOf(child, listOf(MIX_CONFIG)) &&
-                        confirms(child, KERNEL, directive)
+                    USE -> MIX_CONFIG in modules && namesOneOf(call, listOf(MIX_CONFIG)) &&
+                        confirms(call, KERNEL, directive)
                     else -> false
                 }
         }
@@ -119,7 +121,7 @@ data class CallModule(val qualifier: Qualifier, val name: String, val arity: Int
         /** The module [element], an alias or an atom, names as written. */
         @RequiresReadLock
         private fun written(element: PsiElement): String? {
-            val moduleName = moduleName(element.stripAccessExpressionAndParentheses()) ?: return null
+            val moduleName = moduleName(element) ?: return null
             val name = moduleName.name
 
             return when {
@@ -137,7 +139,7 @@ data class CallModule(val qualifier: Qualifier, val name: String, val arity: Int
         /** The module [element], an alias or an atom, names: [LexicalAliases.moduleNamedBy], else [written]. */
         @RequiresReadLock
         private fun namedBy(element: PsiElement): String? =
-            LexicalAliases.moduleNamedBy(element.stripAccessExpressionAndParentheses()) ?: written(element)
+            LexicalAliases.moduleNamedBy(element) ?: written(element)
 
         internal const val MIX_CONFIG = "Elixir.Mix.Config"
         internal const val ERLANG_APPLICATION = "application"

@@ -50,6 +50,8 @@ class MacroArgumentVariableTest : MarkedVariablesTestCase() {
     fun testMatchQuestion() = assertRows(
         inFunction("run(1!)", "match?({:ok, 2!} when 2 > 5, 1)"),
         inFunction("run(1!)", "({:ok, 2!} when 2 > 5) |> match?(1)"),
+        inFunction("run(1!)", "({:ok, 2!} when 2 > 5) |> (match?(1))"),
+        inFunction("run(1!)", "({:ok, 2!} when 2 > 5) |> ((match?(1)))"),
         inFunction("run(1!)", "assert match?({:ok, 2!} when 2 > 5, 1)\n1"),
         inFunction("run(1!)", "ok? = match?({:ok, 2!} when 2 > 5, 1)\n1"),
         inFunction("run(1!)", "Enum.filter(1, &match?({:ok, 2!} when 2 > 5, &1))"),

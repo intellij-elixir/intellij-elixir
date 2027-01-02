@@ -5,7 +5,6 @@ import org.elixir_lang.Icons.TEST
 import org.elixir_lang.navigation.item_presentation.Parent
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.call.finalArguments
-import org.elixir_lang.psi.impl.stripAccessExpressions
 import javax.swing.Icon
 
 /**
@@ -15,7 +14,7 @@ import javax.swing.Icon
 class Test(private val location: String?, val call: Call): ItemPresentation, Parent {
     // `test` is arity 1..3, so a message-less one has no final arguments to interpolate.
     override fun getPresentableText(): String =
-            call.finalArguments()?.stripAccessExpressions()?.firstOrNull()?.text
+            call.finalArguments()?.firstOrNull()?.text
                     ?.let { message -> "test $message" }
                     ?: "test"
 

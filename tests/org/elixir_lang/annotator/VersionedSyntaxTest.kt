@@ -677,6 +677,7 @@ class VersionedSyntaxTest private constructor(
 
             pairs("testMapEntriesThatAreNotPairsBefore1_17", listOf(
                 "%{:a}" to (":a" to "'}'"),
+                "%{(a)}" to ("(a)" to "'}'"),
                 "%{{:a, :b}}" to ("{:a, :b}" to "'}'"),
                 "%{+foo, bar => bat, ...baz}" to ("+foo" to "','"),
                 "%{1}" to ("1" to "'}'"),
@@ -781,6 +782,7 @@ class VersionedSyntaxTest private constructor(
                 "[if true do 1 end::x]" to unexpectedToken("]", "do"),
                 "{if true do 1 end::x}" to unexpectedToken("}", "do"),
                 "foo(if true do 1 end::x)" to unexpectedToken(")", "do"),
+                "(if true do 1 end::x)" to unexpectedToken(")", "do"),
                 "%{a: if true do 1 end::x}" to unexpectedToken("}", "do"),
                 "if true do 1 end::integer" to missingTerminator("do"),
                 "x = if true do 1 end::integer" to missingTerminator("do"),

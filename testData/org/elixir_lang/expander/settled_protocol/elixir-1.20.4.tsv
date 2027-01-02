@@ -87,3 +87,11 @@ use: outer module	Q.P
 use	Q.P
 use that requires: statement	Q.P
 use that requires: wrap	Q.P
+added: in parentheses, alias before	Q.P
+added: in two parentheses, alias before	Q.P
+added: in parentheses, alias in them before	Q.P
+added: alias in parentheses before	Q.P
+added: alias in two parentheses before	Q.P
+added: protocol in parentheses before	Row.P
+added: alias in parentheses with another before	Q.P
+added: do keyword in two parentheses	Q.P

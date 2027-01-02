@@ -10,7 +10,7 @@ import org.elixir_lang.psi.ElementFactory
 import org.elixir_lang.psi.ElixirAtom
 import org.elixir_lang.psi.call.name.Module.ELIXIR_PREFIX
 import org.elixir_lang.psi.impl.indexName
-import org.elixir_lang.psi.impl.stripAccessExpression
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.reference.resolver.Module as ModuleResolver
 import org.intellij.markdown.IElementType
 import org.intellij.markdown.MarkdownElementTypes
@@ -162,7 +162,7 @@ class MarkdownFlavourDescriptor(
         private fun indexName(project: Project, name: String): String? =
             when {
                 name.startsWith(":") ->
-                    when (val atom = ElementFactory.createFile(project, name).firstChild?.stripAccessExpression()) {
+                    when (val atom = ElementFactory.createFile(project, name).firstChild?.stripAccessExpressionAndParentheses()) {
                         is ElixirAtom -> atom.indexName()
                         else -> name
                     }

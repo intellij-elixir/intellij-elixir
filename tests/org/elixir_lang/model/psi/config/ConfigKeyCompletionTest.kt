@@ -34,6 +34,19 @@ class ConfigKeyCompletionTest : PlatformTestCase() {
         assertEquals(module("def f, do: Application.get_env(:app_configured)"), choose("app_configured"))
     }
 
+    fun testAnAppPipedIntoAReadOffersTheApps() = assertPipedAppOffersApps("Application.get_env(:retries)")
+
+    fun testAnAppPipedIntoAReadInParenthesesOffersTheApps() = assertPipedAppOffersApps("(Application.get_env(:retries))")
+
+    fun testAnAppPipedIntoAReadThatIsPipedOnInParenthesesOffersTheApps() =
+        assertPipedAppOffersApps("(Application.get_env(:retries) |> inspect())")
+
+    private fun assertPipedAppOffersApps(read: String) {
+        typing(LIB, "def f, do: :app_<caret> |> $read")
+
+        assertContainsElements(candidates(), "app_own", "app_configured", "app_read")
+    }
+
     fun testReadKeyOffersSetAndReadKeysOfTheApp() {
         typing(LIB, "def f, do: Application.get_env(:my_app, :re<caret>)")
 

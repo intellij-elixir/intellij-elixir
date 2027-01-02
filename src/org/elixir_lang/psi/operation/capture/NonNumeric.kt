@@ -38,7 +38,7 @@ fun Multiplication.arityCapture(unfinished: Boolean = false): NonNumeric? {
     if (!writesArity(unfinished)) return null
     // As Elixir's `capture`: a local name without parentheses, or a remote one without arguments; anything else is
     // divided, as in `&(name(&1) / 2)`, `&name()/1`, `&(&1 / 2)` and `&(name do ... end / 2)`
-    val name = InfixNormalized.leftOperand(this)
+    val name = InfixNormalized.leftOperand(this)?.stripAccessExpressionAndParentheses()
     val namesAFunction =
         name is Call && name.doBlock == null && name.secondaryArguments() == null &&
             if (name is Qualified) (name.primaryArity() ?: 0) == 0 else name is UnqualifiedNoArgumentsCall<*>

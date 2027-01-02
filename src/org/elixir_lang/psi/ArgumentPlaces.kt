@@ -5,7 +5,6 @@ import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.beam.decompiler.ParameterText
 import org.elixir_lang.model.psi.function.FunctionSymbol
 import org.elixir_lang.psi.call.Call
-import org.elixir_lang.psi.operation.InMatch
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 
 /** What a call gives one parameter of a clause. */
@@ -79,7 +78,7 @@ internal object ArgumentPlaces {
         return parameters.mapIndexed { position, parameter ->
             val index = reached.indexOf(position)
 
-            if (index >= 0) ArgumentPlace.Argument(index) else ArgumentPlace.Defaulted((parameter as InMatch).rightOperand())
+            if (index >= 0) ArgumentPlace.Argument(index) else ArgumentPlace.Defaulted(parameter.defaultArgument()?.rightOperand())
         }
     }
 

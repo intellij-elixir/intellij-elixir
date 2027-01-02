@@ -50,7 +50,6 @@ import org.elixir_lang.psi.Protocol
 import org.elixir_lang.psi.arityInterval
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.qualification.Qualified
-import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.psi.scope.call_definition_clause.Declarations
 import org.elixir_lang.psi.stub.type.call.Stub.isModular
@@ -443,8 +442,8 @@ internal object UseSymbols {
     /** The text a rename replaces: an atom's content, without its `:` or quotes, or the whole name. */
     @RequiresReadLock
     fun nameRange(nameIdentifier: PsiElement): TextRange =
-        when (val name = nameIdentifier.stripAccessExpression()) {
-            is ElixirAtom -> contentTextRange(name).shiftRight(name.textRange.startOffset)
+        when (nameIdentifier) {
+            is ElixirAtom -> contentTextRange(nameIdentifier).shiftRight(nameIdentifier.textRange.startOffset)
             else -> nameIdentifier.textRange
         }
 
@@ -455,7 +454,7 @@ internal object UseSymbols {
      */
     @RequiresReadLock
     fun nameText(nameElement: PsiElement?): ((String) -> String)? =
-        if (nameElement?.stripAccessExpression() is ElixirAtomKeyword) { newName -> InspectAtom.literal(newName) } else null
+        if (nameElement is ElixirAtomKeyword) { newName -> InspectAtom.literal(newName) } else null
 
     /** [nameText] at the declared name over [range] in [file]. */
     @RequiresReadLock
@@ -469,7 +468,7 @@ internal object UseSymbols {
      */
     @RequiresReadLock
     fun declarationRanges(nameElement: PsiElement): List<TextRange> =
-        listOfNotNull(nameRange(nameElement), (nameElement.stripAccessExpression() as? ElixirAtom)?.textRange).distinct()
+        listOfNotNull(nameRange(nameElement), (nameElement as? ElixirAtom)?.textRange).distinct()
 
     /** The Symbol of [declaration], which [call] makes under [nameIdentifier], at [arity]: what a use and a declaration share. */
     @RequiresReadLock

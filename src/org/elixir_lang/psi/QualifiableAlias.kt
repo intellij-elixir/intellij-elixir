@@ -5,7 +5,8 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiNameIdentifierOwner
 import com.intellij.psi.PsiNamedElement
 import com.intellij.util.concurrency.annotations.RequiresReadLock
-import org.elixir_lang.psi.impl.stripAccessExpression
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
+import org.elixir_lang.psi.impl.withAccessExpressionAndParentheses
 import org.elixir_lang.psi.operation.Normalized.operatorIndex
 import org.elixir_lang.psi.operation.infix.Normalized
 
@@ -43,26 +44,16 @@ fun aliasedName(element: PsiElement): String? =
         else -> null
     }
 
-/** The `Foo` of `Foo.{A, B}`, as written. */
+/** The `Foo` of `Foo.{A, B}`. */
 fun QualifiedMultipleAliases.qualifier(): PsiElement? =
-    children.let { Normalized.leftOperand(it, operatorIndex(it)) }?.stripAccessExpression()
+    children.let { Normalized.leftOperand(it, operatorIndex(it)) }?.stripAccessExpressionAndParentheses()
 
 /** The `{A, B}` of `Foo.{A, B}`, as written. */
 fun QualifiedMultipleAliases.unqualified(): PsiElement? =
     children.let { Normalized.rightOperand(it, operatorIndex(it)) }
 
 tailrec fun QualifiableAlias.outerMostQualifiableAlias(): QualifiableAlias {
-    val parent = parent!!
+    val around = withAccessExpressionAndParentheses().parent as? QualifiableAlias ?: return this
 
-    return if (parent is QualifiableAlias) {
-        parent.outerMostQualifiableAlias()
-    } else {
-        val grandParent = parent.parent
-
-        if (grandParent is QualifiableAlias) {
-            grandParent.outerMostQualifiableAlias()
-        } else {
-            this
-        }
-    }
+    return around.outerMostQualifiableAlias()
 }

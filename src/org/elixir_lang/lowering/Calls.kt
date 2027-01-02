@@ -50,7 +50,7 @@ import org.elixir_lang.psi.UnqualifiedNoArgumentsCall
 import org.elixir_lang.psi.UnqualifiedNoParenthesesCall
 import org.elixir_lang.psi.UnqualifiedParenthesesCall
 import org.elixir_lang.psi.impl.operatorTokenNode
-import org.elixir_lang.psi.impl.stripAccessExpression
+import org.elixir_lang.psi.impl.stripAccessExpressionKeepingParentheses
 
 /** Calls, qualified or not, with or without parentheses, `A.{B, C}`, bracket access and the `do` blocks of calls. */
 internal fun Lowering.call(element: PsiElement): ElixirAst =
@@ -90,7 +90,7 @@ internal fun Lowering.call(element: PsiElement): ElixirAst =
         is BracketOperation -> {
             val container = element.firstChild
             val form =
-                if (container.stripAccessExpression() is AtOperation) BracketForm.IDENTIFIER else BracketForm.EXPRESSION
+                if (container.stripAccessExpressionKeepingParentheses() is AtOperation) BracketForm.IDENTIFIER else BracketForm.EXPRESSION
             val bracketArguments = element.bracketArguments as? ElixirBracketArguments ?: return broken(element)
             access(element, lower(container), bracketArguments, form)
         }
@@ -102,7 +102,7 @@ internal fun Lowering.call(element: PsiElement): ElixirAst =
                 element.children.filterIsInstance<ElixirNoParenthesesKeywordPair>().map { lower(it) }
             )
         is ElixirNoParenthesesKeywordPair ->
-            ElixirAst.Tuple(meta(element), listOf(lower(element.keywordKey), lower(element.keywordValue)))
+            ElixirAst.Tuple(meta(element), listOf(lower(element.keywordKey), keywordValue(element)))
         is ElixirNoParenthesesManyStrictNoParenthesesExpression ->
             element.children.singleOrNull()?.let { lower(it) } ?: broken(element)
         is ElixirIdentifier -> named(element)

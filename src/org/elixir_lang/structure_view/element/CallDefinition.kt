@@ -78,21 +78,11 @@ class CallDefinition(val modular: Modular, private val time: Timed.Time, private
      *
      * @return the data object instance.
      */
-    override fun getValue(): Any? = headList.firstOrNull() ?: clauseList.firstOrNull()
+    override fun getValue(): Any? = firstDeclaration()
 
-    /**
-     * A macro groups together one or more [CallDefinitionClause] elements, so it can navigate if it has clauses.
-     *
-     * @return `true` if [.clauseList] size is greater than 0; otherwise, `false`.
-     */
-    override fun canNavigate(): Boolean = clauseList.isNotEmpty()
+    override fun canNavigate(): Boolean = firstDeclaration()?.canNavigate() == true
 
-    /**
-     * A macro groups together one or more [CallDefinitionClause] elements, so it can navigate if it has clauses.
-     *
-     * @return `true` if [.clauseList] size is greater than 0; otherwise, `false`.
-     */
-    override fun canNavigateToSource(): Boolean = clauseList.isNotEmpty()
+    override fun canNavigateToSource(): Boolean = firstDeclaration()?.canNavigateToSource() == true
 
     override fun getName(): String = "$name/$arity"
 
@@ -133,16 +123,17 @@ class CallDefinition(val modular: Modular, private val time: Timed.Time, private
 
     fun name(): String = name
 
-    private fun firstClause(): CallDefinitionClause? = clauseList.firstOrNull()
+    /** What this stands for and opens: its first head, or its first clause where it has no head. */
+    private fun firstDeclaration(): Element<Call>? = headList.firstOrNull() ?: clauseList.firstOrNull()
 
     override fun navigate(requestFocus: Boolean) {
-        firstClause()?.let { OpenSourceUtil.navigate(requestFocus, it) }
+        firstDeclaration()?.let { OpenSourceUtil.navigate(requestFocus, it) }
     }
 
     @Suppress("UnstableApiUsage")
     @RequiresReadLock
     @RequiresBackgroundThread
-    override fun navigationRequest(): NavigationRequest? = firstClause()?.navigationRequest()
+    override fun navigationRequest(): NavigationRequest? = firstDeclaration()?.navigationRequest()
 
     /**
      * When the defined call is usable

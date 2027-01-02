@@ -292,6 +292,14 @@ class LiveActionReferenceTest : RouteReferenceTestCase() {
                   end
                 end
             """,
+            "case-guard-in-parentheses" to """
+                def page(socket) do
+                  case socket.assigns.live_action do
+                    ((:edit when socket != nil)) -> 1
+                    ((:edit) when socket != nil) -> 2
+                  end
+                end
+            """,
             "case-do-keyword" to """
                 def page(socket) do
                   case socket.assigns.live_action, do: (:new -> 1; :edit -> 2)
@@ -344,6 +352,7 @@ class LiveActionReferenceTest : RouteReferenceTestCase() {
                 match: match.ex:3
                 in: in.ex:3, in.ex:4, in.ex:6
                 case: case.ex:5, case.ex:6, case.ex:7
+                case-guard-in-parentheses: case-guard-in-parentheses.ex:4, case-guard-in-parentheses.ex:5
                 case-do-keyword: case-do-keyword.ex:3
                 piped-case: piped-case.ex:5
                 head: head.ex:2, head.ex:3

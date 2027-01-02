@@ -65,21 +65,14 @@ class CallDefinitionHead(val callDefinition: CallDefinition, private val visibil
         @RequiresReadLock
         fun enclosingDelegationCall(call: SyntacticCall): SyntacticCall? = DeclaringForm.delegationOf(call)
 
-        fun `is`(call: Call): Boolean = `is`(SyntacticCall.of(call))
-
-        fun `is`(call: SyntacticCall): Boolean = call.shape == SyntacticCall.Shape.UNQUALIFIED_PARENTHESES
+        fun `is`(call: Call): Boolean = call is UnqualifiedParenthesesCall<*>
 
         fun nameIdentifier(head: PsiElement): PsiElement? =
-            if (head is ElixirMatchedAtOperation) {
-                head.operator()
-            } else {
-                val stripped = strip(head)
-
-                if (stripped is Call) {
-                    stripped.functionNameElement()
-                } else {
-                    stripped
-                }
+            when (val stripped = strip(head)) {
+                // `@name`, which defines `@/1`
+                is AtOperation -> stripped.operator()
+                is Call -> stripped.functionNameElement()
+                else -> stripped
             }
 
         /** The element a rename of [head]'s name rewrites: in `unquote(:name)(...)`, the atom. */
@@ -106,13 +99,12 @@ class CallDefinitionHead(val callDefinition: CallDefinition, private val visibil
 
         @RequiresReadLock
         fun nameArityInterval(head: PsiElement, state: ResolveState): NameArityInterval? =
-            if (head is ElixirMatchedAtOperation) {
-                headAtomValue(head)?.let { NameArityInterval(it, ArityInterval(1, 1)) }
-            } else when (val stripped = strip(head)) {
+            when (val stripped = strip(head)) {
+                is AtOperation -> headAtomValue(head)?.let { NameArityInterval(it, ArityInterval(1, 1)) }
                 is ElixirNullaryRangeOperation ->
                     headAtomValue(head)?.let { NameArityInterval(it, ArityInterval(0, 0)).adjusted(head) { state.get(MODULAR_CANONICAL_NAME) } }
                 is Call -> stripped.functionName()?.let { functionName ->
-                    val name = headAtomValue(stripped) ?: unquoteName(stripped, functionName)
+                    val name = unquoteName(stripped, functionName)
                     // `MacroKey`, not [parameters], so `first..last//` is `..//`/3 while its step is still being typed.
                     val arityInterval = if (stripped is Ternary && stripped.isRangeStep()) {
                         MacroKey.STEP_RANGE.let { ArityInterval(it.arity, it.arity) }

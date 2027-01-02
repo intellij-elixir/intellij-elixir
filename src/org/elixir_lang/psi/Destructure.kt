@@ -16,10 +16,8 @@ import org.elixir_lang.model.psi.variable.VariableSymbol
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.childExpressions
 import org.elixir_lang.psi.impl.enclosingMacroCall
-import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.impl.written
-import org.elixir_lang.psi.operation.InMatch
 import org.elixir_lang.psi.operation.Match
 import org.elixir_lang.psi.operation.When
 import org.elixir_lang.psi.walk.ShapeTable
@@ -55,8 +53,8 @@ object Destructure {
         declaration: PsiElement,
         followed: Set<PsiElement>
     ): List<PsiElement> {
-        val strippedPattern = pattern?.stripAccessExpression() ?: return emptyList()
-        val strippedValue = value?.stripAccessExpression() ?: return emptyList()
+        val strippedPattern = pattern?.stripAccessExpressionAndParentheses() ?: return emptyList()
+        val strippedValue = value?.stripAccessExpressionAndParentheses() ?: return emptyList()
 
         if (strippedPattern == declaration) {
             return listOf(strippedValue)
@@ -253,7 +251,7 @@ object Destructure {
 
     /** The pattern of [parameter], without the default value it may write (`env \\ :prod`). */
     internal fun withoutDefault(parameter: PsiElement): PsiElement =
-        if (parameter.isDefaultArgument()) (parameter as InMatch).leftOperand() ?: parameter else parameter
+        parameter.defaultArgument()?.leftOperand() ?: parameter
 
     private fun keysAgree(pattern: PsiElement, value: PsiElement): Boolean {
         val patternPair = pattern as? ElixirKeywordPair ?: return true

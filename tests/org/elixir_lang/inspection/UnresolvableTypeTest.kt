@@ -209,6 +209,18 @@ class UnresolvableTypeTest : ExpanderSettingBeamLibraryTestCase() {
         listOf("term", "var").forEach { type -> assertEmpty(reports("@spec f(a) :: a when [a: $type]")) }
     }
 
+    fun testATypespecsOwnFormsInParenthesesNotFlagged() {
+        for (typespec in listOf(
+            "@type t :: %{(optional(:a)) => 1, ((required(:b))) => 2}",
+            "@type t :: [integer(), (...)]",
+            "@type t :: ((...) -> any())",
+            "@spec f(a) :: a when a: (var)",
+            "@spec f(a) :: a when ([a: ((var))])",
+        )) {
+            assertEquals(typespec, emptyList<String>(), reports(typespec))
+        }
+    }
+
     fun testAnUndefinedTypeBesideAVariableRestrictedInAListFlagged() {
         assertEquals(listOf("nope: Type 'nope/0' is not defined"), reports("@spec f(a) :: nope when [a: term]"))
     }

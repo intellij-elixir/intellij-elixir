@@ -212,6 +212,16 @@ public class ModuleAttributeTest extends PlatformTestCase {
         assertNoTypeHighlightingError("capture_in_type.ex");
     }
 
+    public void testStringInAFunctionType() {
+        for (String type : List.of("(%s -> any)", "((%s -> any))", "(any -> %s)")) {
+            myFixture.configureByText(
+                    "a.ex",
+                    "@type t :: " + String.format(type, "<error descr=\"Char Lists and Strings aren't allowed in types\">\"a\"</error>")
+            );
+            myFixture.checkHighlighting(false, false, true);
+        }
+    }
+
     /*
      * Private Instance Methods
      */

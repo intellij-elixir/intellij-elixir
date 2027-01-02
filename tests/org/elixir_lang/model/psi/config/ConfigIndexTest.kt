@@ -332,6 +332,19 @@ class ConfigIndexTest : PlatformTestCase() {
             "App(my_app) Set Atom(greeting) `greeting`"
         )
 
+    fun testPipedConfigAppInParenthesesIsSet() {
+        for (config in listOf("(config(:retries, 3))", "((config(:retries, 3)))", "(config(:retries, 3) |> inspect())")) {
+            assertConfig(":my_app |> $config\n:ok", "App(my_app) Set Atom(retries) `:retries`")
+        }
+    }
+
+    /** What the last expression gives is what the call the pipe ends in gives. */
+    fun testAConfigPipedIntoInParenthesesAsTheLastStatementIsNotReturned() {
+        for (config in listOf("config(retries: 3)", "(config(retries: 3))", "((config(retries: 3)))")) {
+            assertConfig(":my_app |> $config", "App(my_app) Set Atom(retries) `retries`")
+        }
+    }
+
     fun testParenthesisedConfig2KeywordListIsSet() =
         assertConfig("config(:my_app, ([retries: 3]))", "App(my_app) Set Atom(retries) `retries`")
 
@@ -401,6 +414,23 @@ class ConfigIndexTest : PlatformTestCase() {
 
     fun testPipedReadTakesThePipedApp() =
         assertRead(":my_app |> Application.get_env(:greeting)", "App(my_app) Read(Application get_env/2) Atom(greeting) `:greeting`")
+
+    fun testPipedReadInParenthesesTakesThePipedApp() {
+        for (read in listOf("(Application.get_env(:greeting))", "((Application.get_env(:greeting)))", "(Application.get_env(:greeting) |> inspect())")) {
+            assertRead(":my_app |> $read", "App(my_app) Read(Application get_env/2) Atom(greeting) `:greeting`")
+        }
+    }
+
+    fun testAKeyPipedIntoAReadInParenthesesIsReadAsWithoutThem() {
+        fun entries(read: String) = entries("defmodule MyApp.Reader do\n  def read, do: :greeting |> $read\nend\n", "reader.ex")
+
+        val plain = entries(":application.get_env()")
+
+        assertNotEmpty(plain)
+        for (read in listOf("(:application.get_env())", "((:application.get_env()))", "(:application.get_env() |> inspect())")) {
+            assertEquals(read, plain, entries(read))
+        }
+    }
 
     fun testAttributeAppIsAnyApp() =
         assertRead("Application.get_env(@app, :greeting)", "AnyApp Read(Application get_env/2) Atom(greeting) `:greeting`")
@@ -614,11 +644,14 @@ class ConfigIndexTest : PlatformTestCase() {
         assertEntries("defmodule MyApp.Reader do\n  @app :my_app\n\n  def read(key) do\n$body\n  end\nend\n", *expected, fileName = "reader.ex")
 
     private fun assertEntries(text: String, vararg expected: String, fileName: String = "config.exs") {
+        assertEquals(expected.sorted(), entries(text, fileName))
+    }
+
+    private fun entries(text: String, fileName: String): List<String> {
         val file = myFixture.configureByText(fileName, text)
         val data = FileBasedIndex.getInstance().getFileData(ConfigIndexing.NAME, file.virtualFile, project)
-        val actual = data.flatMap { (key, entries) -> entries.mapNotNull { render(file, key, it, text) } }.sorted()
 
-        assertEquals(expected.sorted(), actual)
+        return data.flatMap { (key, entries) -> entries.mapNotNull { render(file, key, it, text) } }.sorted()
     }
 
     private fun render(file: PsiFile, key: ConfigIndexKey, entry: ConfigEntry, text: String): String? =

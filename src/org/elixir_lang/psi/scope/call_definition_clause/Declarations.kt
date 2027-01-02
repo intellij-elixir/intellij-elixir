@@ -22,7 +22,6 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.headAtomValue
 import org.elixir_lang.psi.impl.quotedAtomValue
-import org.elixir_lang.psi.impl.stripAccessExpression
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.impl.written
 import org.elixir_lang.psi.impl.writtenAtomText
@@ -136,7 +135,7 @@ object Declarations {
      */
     @RequiresReadLock
     fun eexVisibility(arguments: Array<PsiElement>): Visibility =
-        when ((arguments[0].stripAccessExpression() as? ElixirAtom)?.let(::quotedAtomValue)) {
+        when ((arguments[0].stripAccessExpressionAndParentheses() as? ElixirAtom)?.let(::quotedAtomValue)) {
             "def" -> Visibility.PUBLIC
             "defp" -> Visibility.PRIVATE
             else -> Visibility.UNDECIDED
@@ -184,7 +183,7 @@ object Declarations {
 
     /** The atom an `EEx.function_from_*` [call] names its function by. */
     private fun eexName(call: Call): ElixirAtom? =
-        DeclaringForm.names(call, Form.EEX_FUNCTION_FROM).singleOrNull()?.stripAccessExpression() as? ElixirAtom
+        DeclaringForm.names(call, Form.EEX_FUNCTION_FROM).singleOrNull() as? ElixirAtom
 
     private fun eexFunctionFrom(call: Call): List<Spelled> {
         val arguments = call.finalArguments() ?: return emptyList()
@@ -208,7 +207,7 @@ object Declarations {
         }
 
     private fun generatorEmbed(call: Call): List<Spelled> {
-        val atom = DeclaringForm.names(call, Form.GENERATOR_EMBED).singleOrNull()?.stripAccessExpression() as? ElixirAtom
+        val atom = DeclaringForm.names(call, Form.GENERATOR_EMBED).singleOrNull() as? ElixirAtom
             ?: return emptyList()
         val suffix = call.functionName()?.removePrefix("embed_") ?: return emptyList()
         val arity = embedParameters(call)?.let { ArityKnowledge.Exact(it.size) } ?: return emptyList()

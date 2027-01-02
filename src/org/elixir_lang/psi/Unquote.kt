@@ -22,7 +22,7 @@ import org.elixir_lang.psi.impl.call.body
 import org.elixir_lang.psi.impl.call.doPair
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.childExpressions
-import org.elixir_lang.psi.impl.stripAccessExpression
+import org.elixir_lang.psi.impl.stripAccessExpressionKeepingParentheses
 import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.impl.valueOf
 import org.elixir_lang.psi.operation.Match
@@ -139,7 +139,7 @@ object Unquote {
     }
 
     private fun isSplicedTail(quote: Call, element: PsiElement): Boolean =
-            ((element.stripAccessExpression() as? Pipe)?.leftOperand()?.stripAccessExpression() as? Call)
+            ((element.stripAccessExpressionKeepingParentheses() as? Pipe)?.leftOperand()?.stripAccessExpressionKeepingParentheses() as? Call)
                     ?.takeIf { it.functionName() == UNQUOTE_SPLICING }
                     ?.let { argumentUnquotedBy(quote, it) } != null
 
@@ -255,7 +255,7 @@ object Unquote {
     fun arity(call: Call): ArityInterval {
         val unquoted = call is Qualified && isQualified(call)
         val counted = if (unquoted) {
-            (call.resolvedSecondaryArity() ?: 0) + if (CallImpl.isPipedInto(call)) 1 else 0
+            call.resolvedSecondaryArity() ?: if (CallImpl.isPipedInto(call)) 1 else 0
         } else {
             call.resolvedPrimaryArity() ?: 0
         }
@@ -358,7 +358,7 @@ object Unquote {
                         val enteredResolveState = resolveState.putVisitedElement(entered)
 
                         whileIn(entered.childExpressions().toList()) { fragment ->
-                            treeWalkUpValue(fragment.stripAccessExpression(), enteredResolveState, keepProcessing)
+                            treeWalkUpValue(fragment.stripAccessExpressionKeepingParentheses(), enteredResolveState, keepProcessing)
                         }
                     }
                     ?: true

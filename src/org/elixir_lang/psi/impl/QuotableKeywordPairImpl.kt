@@ -33,7 +33,7 @@ object QuotableKeywordPairImpl {
 
         assert(children.size >= 2)
 
-        return children[1].stripAccessExpression() as Quotable
+        return children[1].stripAccessExpressionAndParentheses() as Quotable
     }
 
     @JvmStatic
@@ -42,6 +42,6 @@ object QuotableKeywordPairImpl {
 
         assert(children.size >= 2)
 
-        return children[1].stripAccessExpression() as Quotable
+        return children[1].stripAccessExpressionAndParentheses() as Quotable
     }
 }

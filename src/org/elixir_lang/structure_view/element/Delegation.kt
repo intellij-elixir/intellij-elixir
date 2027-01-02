@@ -15,7 +15,6 @@ import org.elixir_lang.lowering.AtomName
 import org.elixir_lang.navigation.item_presentation.Delegation
 import org.elixir_lang.navigation.item_presentation.Parent
 import org.elixir_lang.psi.CallDefinitionClause.isWrittenHead
-import org.elixir_lang.psi.ElixirAccessExpression
 import org.elixir_lang.psi.ElixirList
 import org.elixir_lang.psi.arityKnowledge
 import org.elixir_lang.psi.call.Call
@@ -25,7 +24,7 @@ import org.elixir_lang.psi.call.name.Module
 import org.elixir_lang.psi.impl.call.finalArguments
 import org.elixir_lang.psi.impl.call.keywordArgument
 import org.elixir_lang.psi.impl.call.keywordArgumentEntries
-import org.elixir_lang.psi.impl.stripAccessExpression
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.impl.writtenElement
 import org.elixir_lang.structure_view.element.CallDefinitionClause.Companion.enclosingModular
 import org.elixir_lang.structure_view.element.modular.Modular
@@ -51,9 +50,6 @@ class Delegation(private val modular: Modular, call: Call) : Element<Call?>(call
      * @return text of the `:as` keyword value
      */
     fun `as`(): String? = keywordArgumentText("as")
-
-    @RequiresReadLock
-    fun callDefinitionHeadCallList(): List<Call> = callDefinitionHeadCallList(navigationItem!!)
 
     fun definition(callDefinition: CallDefinition) = childList.add(callDefinition)
 
@@ -102,32 +98,6 @@ class Delegation(private val modular: Modular, call: Call) : Element<Call?>(call
         navigationItem!!.keywordArgument(keywordValueText)?.text
 
     companion object {
-        @RequiresReadLock
-        @JvmStatic
-        fun callDefinitionHeadCallList(defdelegateCall: Call): List<Call> {
-            var callDefinitionHeadCallList: List<Call>? = null
-            val finalArguments = defdelegateCall.finalArguments()!!
-            val firstFinalArgument = finalArguments[0]
-            if (firstFinalArgument is ElixirAccessExpression) {
-                val accessExpressionChild = firstFinalArgument.stripAccessExpression()
-
-                callDefinitionHeadCallList = if (accessExpressionChild is ElixirList) {
-                    accessExpressionChild.children.filterIsInstance<Call>().filter { CallDefinitionHead.`is`(it) }
-                } else {
-                    null
-                }
-            } else if (firstFinalArgument is Call) {
-                callDefinitionHeadCallList = filterCallDefinitionHeadCallList(firstFinalArgument)
-            }
-            if (callDefinitionHeadCallList == null) {
-                callDefinitionHeadCallList = emptyList()
-            }
-            return callDefinitionHeadCallList
-        }
-
-        fun filterCallDefinitionHeadCallList(vararg calls: Call): List<Call> =
-            calls.filter { CallDefinitionHead.`is`(it) }
-
         fun elementDescription(location: ElementDescriptionLocation): String? =
             if (location === UsageViewTypeLocation.INSTANCE) {
                 "delegation"
@@ -141,15 +111,22 @@ class Delegation(private val modular: Modular, call: Call) : Element<Call?>(call
 
         @RequiresReadLock
         @JvmStatic
-        // finalArity, not resolvedFinalArity via isCalling(..., 2) - callDefinitionHeadCallList() reads
-        // finalArguments() and indexes it.
         fun `is`(call: SyntacticCall): Boolean =
             call.isCalling(Module.KERNEL, Function.DEFDELEGATE) && call.finalArity() == 2 &&
                 call.confirms(Module.KERNEL, Function.DEFDELEGATE) && !isWrittenHead(call)
 
         /** The head [call] defines, `name(arguments)` in `defdelegate name(arguments), to: Module`. */
         @RequiresReadLock
-        fun head(call: Call): PsiElement? = call.finalArguments()?.takeIf { it.size == 2 }?.get(0)
+        fun head(call: Call): PsiElement? = call.finalArguments()?.takeIf { it.size == 2 }?.get(0)?.stripAccessExpressionAndParentheses()
+
+        /** The [head] [call] defines, or each of a list of them. */
+        @RequiresReadLock
+        fun heads(call: Call): List<Call> =
+            when (val head = head(call)) {
+                is Call -> listOf(head)
+                is ElixirList -> head.children.map { it.stripAccessExpressionAndParentheses() }.filterIsInstance<Call>()
+                else -> emptyList()
+            }
 
         /**
          * What [call] defines: the public run-time function its head names, at each arity its defaults give. A list of

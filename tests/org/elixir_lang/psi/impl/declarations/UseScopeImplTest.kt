@@ -16,6 +16,8 @@ class UseScopeImplTest : PlatformTestCase() {
 
     fun testAVariableIsSearchedForWhereItCanBeRead() = assertScopes(
         "a parameter" to ("def run(<caret>size), do: size" to listOf("def run(size), do: size")),
+        "a guarded parameter" to
+            ("defmacro run(<caret>size) when is_atom(size), do: size" to listOf("defmacro run(size) when is_atom(size), do: size")),
         "a match's variable" to ("def run do\n  <caret>size = 1\n  size\nend" to listOf("size = 1", "size")),
         "`_` in a match" to ("def run(v) do\n  <caret>_ = v\nend" to listOf("_ = v")),
         "`_` in a pattern" to ("def run(<caret>_), do: 1" to listOf("def run(_), do: 1")),

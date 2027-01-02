@@ -610,6 +610,56 @@ class AliasStoreTest : PlatformTestCase() {
         assertEquals(emptyList<String>(), unclassified)
     }
 
+    /** `unquote(f)(b)` calls what `f` names, which after an `import` may be a macro that stores any alias. */
+    fun testACallOfAnUnquotedNameAfterAnImportMayStore() = assertUnquotedCalls(
+        AliasStore.MAY_STORE,
+        "import Foo\nunquote(f)(b)",
+        "import Foo\n(unquote(f)(b))",
+        "import Foo\nunquote(f)()",
+        "import Foo\nunquote(f)(a, b)",
+        "import Foo\nx |> unquote(f)()",
+        "import Foo\nx |> (unquote(f)())",
+    )
+
+    /** Such a call is common in code that makes functions, and doubting every alias after it would lose right answers. */
+    fun testACallOfAnUnquotedNameWithNoImportStoresNone() = assertUnquotedCalls(AliasStore.NONE, "unquote(f)(b)", "(unquote(f)(b))")
+
+    fun testAnUnquoteAfterAnImportStoresNone() = assertUnquotedCalls(AliasStore.NONE, "import Foo\nunquote(b)", "import Foo\n(unquote(b))")
+
+    fun testAnAliasInTheBlockOfACallOfAnUnquotedNameMayBeStored() = assertUnquotedCalls(
+        AliasStore.MAY_STORE,
+        "unquote(f)() do\n  alias A.B7\nend",
+        "(unquote(f)() do\n  alias A.B7\nend)",
+        "unquote(f)(do: alias(A.B8))",
+        "unquote(f)(do: (alias(A.B8)))",
+        "unquote(f)(x) do\n  alias A.B7\nend",
+    )
+
+    fun testAnAliasInTheBlockOfACallOfAnUnquotedNamePipedIntoMayBeStored() {
+        for (call in listOf("unquote(f)() do\n  alias A.B7\nend", "unquote(f)(do: alias(A.B8))")) {
+            for (piped in listOf("x |> $call", "x |> ($call)", "x |> (($call))")) assertStoreInADef(AliasStore.MAY_STORE, piped, "|>")
+        }
+    }
+
+    fun testACallAfterAnImportInTheBlockOfACallOfAnUnquotedNameMayStore() {
+        for (call in listOf("unquote(f)() do\n  import Foo\nend", "(unquote(f)() do\n  import Foo\nend)", "x |> unquote(f)() do\n  import Foo\nend")) {
+            assertStoreInADef(AliasStore.MAY_STORE, "$call\nbar()", "bar")
+        }
+    }
+
+    private fun assertUnquotedCalls(expected: AliasStore, vararg bodies: String) {
+        for (body in bodies) assertStoreInADef(expected, body, "unquote")
+    }
+
+    /** [assertStore] in a `def` a macro makes, where an `unquote` runs; the outermost call of [name] on the last lines. */
+    private fun assertStoreInADef(expected: AliasStore, body: String, name: String) {
+        val source = "defmodule M do\n  for {f, a, b, x} <- [] do\n    def run do\n${body.prependIndent("      ")}\n    end\n  end\nend\n"
+        val file = myFixture.configureByText("a.ex", source)
+        val call = PsiTreeUtil.findChildrenOfType(file, Call::class.java).first { it.functionName() == name }
+
+        assertEquals(body, expected, aliasStore(call, legLevel()))
+    }
+
     /** That the last call named [name] in a module body holding [body] is [expected] at [level]. */
     private fun assertStore(expected: AliasStore, body: String, name: String, level: ElixirLanguageLevel = legLevel()) {
         val file = myFixture.configureByText("a.ex", "defmodule M do\n${body.prependIndent("  ")}\nend\n")

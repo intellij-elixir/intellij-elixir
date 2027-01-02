@@ -111,6 +111,9 @@ class ParameterNameHintsProviderTest : InlayHintsTestCase() {
 
     fun testAnArgumentWhoseTextIsTheNameIsNotNamed() = assertHints(definer("f(first, /*<# second: #>*/y)"))
 
+    fun testAnArgumentInParenthesesWhoseTextIsTheNameIsNotNamed() =
+        assertHints(definer("f((first), /*<# second: #>*/(y)) + f(((first)), /*<# second: #>*/((y)))"))
+
     fun testAnUnderscoreIsNotNamed() = assertHints(definer("u(x, /*<# b: #>*/y)"))
 
     /** Elixir records `_ignored` as `ignored`. */

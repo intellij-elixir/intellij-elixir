@@ -7,7 +7,6 @@ import com.intellij.psi.util.CachedValuesManager
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.ecto.Query
-import org.elixir_lang.model.psi.config.Keys
 import org.elixir_lang.model.psi.variable.VariableSymbol
 import org.elixir_lang.psi.DefinitionDeclaration
 import org.elixir_lang.psi.ModuleWalker
@@ -21,6 +20,7 @@ import org.elixir_lang.psi.ex_unit.Assertions
 import org.elixir_lang.psi.ex_unit.Refutations
 import org.elixir_lang.psi.expanderAnswers
 import org.elixir_lang.psi.impl.ElixirPsiImplUtil.ENTRANCE
+import org.elixir_lang.psi.impl.call.CallImpl
 import org.elixir_lang.psi.impl.call.CallImpl.hasDoBlockOrKeyword
 import org.elixir_lang.psi.impl.call.blockKeywordPairs
 import org.elixir_lang.psi.impl.call.confirms
@@ -88,7 +88,7 @@ class ArgumentPattern private constructor(val pattern: PsiElement, private val c
             state: ResolveState = ResolveState.initial()
         ): List<ArgumentPattern> {
             // a piped value is an argument, so a pipe holds what its left operand binds, and the call it pipes into the rest
-            val pipedInto = Keys.pipedInto(call)
+            val pipedInto = CallImpl.callPipedInto(call)
             val macro = pipedInto ?: call
             val written = if (pipedInto == null) call else (call as Infix).leftOperand()
             val question = firstArgument(macro, written, Function.MATCH_QUESTION_MARK)

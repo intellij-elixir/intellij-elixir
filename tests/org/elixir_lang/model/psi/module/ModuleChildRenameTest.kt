@@ -323,6 +323,23 @@ class ModuleChildRenameTest : ModuleRenameTestCase() {
         ),
     )
 
+    fun testANameWithItsFirstAliasInParentheses() = assertWritten(
+        accounts(
+            OWN + caller("alias MyApp.Accounts", "def g, do: {Accounts.User.name(), (Accounts).User.name(), ((Accounts)).User.name()}"),
+            ALIAS,
+            "{Accounts.User" to "{MyApp.Accounts.User",
+            " (Accounts).User" to " MyApp.Accounts.User",
+            " ((Accounts)).User" to " MyApp.Accounts.User",
+        ),
+        accounts(
+            NESTED + caller("alias MyApp.Accounts", "def g, do: {Accounts.User.name(), (Accounts).User.name(), ((Accounts)).User.name()}"),
+            ALIAS,
+            "{Accounts.User" to "{Members.User",
+            " (Accounts).User" to " Members.User",
+            " ((Accounts)).User" to " Members.User",
+        ),
+    )
+
     /** `Elixir.User` of `alias MyApp.{Elixir.User}` is `MyApp.Elixir.User`: a member is read under its group's base. */
     fun testAGroupsMemberIsNeverWrittenFromElixir() {
         val inside = module("MyApp.Elixir.User", modules("Token")) +

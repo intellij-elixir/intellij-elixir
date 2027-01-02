@@ -233,6 +233,12 @@ class TemplateSigilTest : DemoTemplateTestCase() {
 
     fun testAnAliasAfterAMacroPipedIntoIsTheMacros() = assertSecondRepo("require Helpers", "<% Second.Repo |> Helpers.install() %>")
 
+    fun testAnAliasAfterAMacroInParenthesesPipedIntoIsTheMacros() =
+        assertSecondRepo("require Helpers", "<% Second.Repo |> (Helpers.install()) %>")
+
+    fun testAnAliasAfterAPipeInParenthesesPipedIntoIsTheMacros() =
+        assertSecondRepo("require Helpers", "<% Second.Repo |> (Helpers.same() |> Helpers.install()) %>")
+
     fun testAnAliasBeforeAMacroThatChangesNoneIsStillTheMacros() =
         assertSecondRepo("require Helpers", "<% Helpers.install_alias() %>{Helpers.same(1)}")
 

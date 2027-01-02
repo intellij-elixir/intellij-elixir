@@ -793,6 +793,94 @@ class ModuleBodyReadersTest : ExpanderSettingTestCase() {
     fun testStructureViewUsedListsNothingOfAUseWithOptions() =
         assertEquals(emptyList<String>(), used("defmacro __using__(opts, extra \\\\ nil)\n", "defmacro __using__(opts, _extra)", ", []"))
 
+    fun testStructureViewUsedListsWhatAUseBringsInHoweverItsModuleIsWritten() {
+        for ((module, name) in USED_MODULES) {
+            assertEquals(name, listOf("helper/1"), Used().provideNodes(userOf(module, name)).map { nameArity(it as CallDefinition) })
+        }
+    }
+
+    fun testStructureViewUsedListsWhatEachModuleOfAGroupBringsIn() {
+        val modules = listOf("A" to "a", "B" to "b").joinToString("\n") { (module, function) ->
+            "defmodule Foo.$module do\n  defmacro __using__(_opts) do\n    quote do\n      def $function, do: 1\n    end\n  end\nend\n"
+        }
+        myFixture.configureByText("x.ex", "$modules\ndefmodule User do\n  use Foo.{A, B}\nend\n")
+        val user = Model(myFixture.file as ElixirFile, null).root.children.last() as TreeElement
+
+        assertEquals(listOf("a/0", "b/0"), Used().provideNodes(user).map { nameArity(it as CallDefinition) })
+    }
+
+    fun testStructureViewMarksAnOverrideOfWhatAUseBringsInHoweverItsModuleIsWritten() {
+        for ((module, name) in USED_MODULES) {
+            val user = userOf(module, name, "def helper(x), do: [x]")
+
+            assertEquals(name, listOf("helper/1"), user.children.filterIsInstance<CallDefinition>().filter { it.override }.map(::nameArity))
+        }
+    }
+
+    fun testStructureViewUsedListsNothingOfTheModuleRoundTheUsedOne() {
+        val usings = mapOf("alias Outer.Inner\n  use Inner" to "", "use Outer.Inner" to "defmacro __using__(_opts), do: body()")
+        val listed = usings.mapValues { (use, using) ->
+            myFixture.configureByText(
+                "x.ex",
+                "defmodule Outer do\n  defmodule Inner do\n    $using\n  end\n\n" +
+                    "  defmacro __using__(_opts) do\n    quote do\n      def helper(x), do: x\n    end\n  end\nend\n\n" +
+                    "defmodule User do\n  $use\nend\n"
+            )
+            val user = Model(myFixture.file as ElixirFile, null).root.children[1] as TreeElement
+
+            Used().provideNodes(user).map { nameArity(it as CallDefinition) }
+        }
+
+        assertEquals(usings.mapValues { emptyList<String>() }, listed)
+    }
+
+    fun testStructureViewUsedEndsAtAModuleThatUsesItself() = assertUsedEnds("Foo")
+
+    fun testStructureViewUsedEndsAtANestedModuleThatUsesItself() = assertUsedEnds("Foo.Bar")
+
+    fun testStructureViewUsedEndsAtModulesThatUseEachOther() = assertUsedEnds("Foo", "Baz")
+
+    fun testStructureViewUsedEndsAtNestedModulesThatUseEachOther() = assertUsedEnds("Foo.Bar", "Foo.Baz")
+
+    /** Each of [modules] quotes a `use` of the next, and the last a `use` of the first. */
+    private fun assertUsedEnds(vararg modules: String) {
+        val user = userOfFirst(modules.indices.map { modules[it] to "use ${modules[(it + 1) % modules.size]}\n      def helper(x), do: x" })
+
+        assertEquals(listOf("helper/1"), Used().provideNodes(user).map { nameArity(it as CallDefinition) })
+    }
+
+    fun testStructureViewUsedReadsAUseThatAnotherUseBringsIn() {
+        val user = userOfFirst(
+            listOf(
+                "Web" to "use Foo.Component\n      def helper(x), do: [x]",
+                "Foo.Component" to "def helper(x), do: x\n      defoverridable helper: 1"
+            )
+        )
+
+        assertEquals(listOf("helper/1" to true), Used().provideNodes(user).map { nameArity(it as CallDefinition) to it.override })
+    }
+
+    /** `User`, in the structure view of a file where it uses the first of [quotedByModule], each with what its `__using__` quotes. */
+    private fun userOfFirst(quotedByModule: List<Pair<String, String>>): TreeElement {
+        val modules = quotedByModule.joinToString("\n") { (module, quoted) ->
+            "defmodule $module do\n  defmacro __using__(_opts) do\n    quote do\n      $quoted\n    end\n  end\nend\n"
+        }
+        myFixture.configureByText("x.ex", "$modules\ndefmodule User do\n  use ${quotedByModule.first().first}\nend\n")
+
+        return Model(myFixture.file as ElixirFile, null).root.children.last() as TreeElement
+    }
+
+    /** `User`, with [definition], in the structure view of a file where it uses [module], written [name]. */
+    private fun userOf(module: String, name: String, definition: String = ""): TreeElement {
+        myFixture.configureByText(
+            "x.ex",
+            "defmodule $module do\n  defmacro __using__(_opts) do\n    quote do\n      def helper(x), do: x\n      defoverridable helper: 1\n    end\n  end\nend\n\n" +
+                "defmodule User do\n  use $name\n  $definition\nend\n"
+        )
+
+        return Model(myFixture.file as ElixirFile, null).root.children[1] as TreeElement
+    }
+
     private fun used(head: String, clause: String, options: String = ""): List<String> {
         myFixture.configureByText(
             "x.ex",
@@ -801,8 +889,10 @@ class ModuleBodyReadersTest : ExpanderSettingTestCase() {
         )
         val user = Model(myFixture.file as ElixirFile, null).root.children[1] as TreeElement
 
-        return Used().provideNodes(user).map { (it as CallDefinition).run { "${name()}/$arity" } }
+        return Used().provideNodes(user).map { nameArity(it as CallDefinition) }
     }
+
+    private fun nameArity(definition: CallDefinition): String = "${definition.name()}/${definition.arity}"
 
     fun testStructureViewNestsDefInIf() = assertStructureViewNestsDef("if true do\n    def f, do: 1\n  end")
 
@@ -951,6 +1041,9 @@ class ModuleBodyReadersTest : ExpanderSettingTestCase() {
     private companion object {
         const val EEX_DEFINER = "EEx.function_from_string(:def, :render, \"<%= a %>\", [:a])"
         const val EMBED_DEFINER = "embed_template(:foo, \"x\")"
+        /** A module's name and how a `use` writes it. */
+        val USED_MODULES = listOf("Foo" to "Foo", "Foo" to "(Foo)", "Foo.Bar" to "Foo.Bar", "Foo.Bar" to "(Foo.Bar)", "Foo.Bar" to "Foo.{Bar}")
+
         const val IMPORTED_DEFINER = "function_from_string(:def, :render, \"<%= a %>\", [:a])"
     }
 }

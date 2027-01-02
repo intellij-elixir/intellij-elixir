@@ -26,8 +26,6 @@ import org.elixir_lang.psi.Unquote
 import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.call.qualification.Qualified
 import org.elixir_lang.psi.impl.call.body
-import org.elixir_lang.psi.impl.stripAccessExpression
-import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 import org.elixir_lang.psi.impl.written
 import org.elixir_lang.psi.isUnquoteSplicingArgument
 import org.elixir_lang.psi.operation.In
@@ -134,7 +132,7 @@ internal object LiveAction {
     /** The clauses of the `case` [call], in its `do` block or in the parentheses its `do:` gives. */
     @RequiresReadLock
     private fun clauses(call: Call): List<ElixirStabOperation> =
-        when (val body = call.body()?.stripAccessExpression()) {
+        when (val body = call.body()) {
             is ElixirDoBlock -> body.stab
             is ElixirParentheticalStab -> body.stab
             else -> null
@@ -146,7 +144,7 @@ internal object LiveAction {
         val arguments = clause.stabParenthesesSignature?.parenthesesArguments
             ?: clause.stabNoParenthesesSignature?.noParenthesesArguments?.noParenthesesOneArgument
 
-        return (arguments as? Arguments)?.arguments()?.singleOrNull()?.let(CallDefinitionHead::stripGuard)
+        return (arguments as? Arguments)?.arguments()?.singleOrNull()?.let(CallDefinitionHead::strip)
     }
 
     /** What the map pattern [map] matches the live action with. */
@@ -168,6 +166,6 @@ internal object LiveAction {
     private fun isRead(element: PsiElement): Boolean =
         Destructure.matched(element).any { term ->
             term is Qualified && term.functionName() == LIVE_ACTION && term.resolvedFinalArity() == 0 &&
-                (term.qualifier().stripAccessExpressionAndParentheses() as? Call)?.functionName() == ASSIGNS
+                (term.qualifier() as? Call)?.functionName() == ASSIGNS
         }
 }

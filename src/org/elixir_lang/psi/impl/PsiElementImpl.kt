@@ -46,7 +46,7 @@ tailrec fun PsiElement.selfOrEnclosingMacroCall(): Call? =
             parent.let { it as? Call }
 
         is ElixirAnonymousFunction -> {
-            val generator = when (val grandParent = parent.let { it as? ElixirAccessExpression }?.parent) {
+            val generator = when (val grandParent = withAccessExpressionAndParentheses().parent) {
                 // `defhelper = fn` in
                 //  defhelper = quote @anno do
                 //      defhelper = fn helper, vars, opts, bins, segs, trailing_slash? ->
@@ -131,19 +131,15 @@ fun PsiElement.getModuleNames(): Set<String> =
 @RequiresReadLock
 fun PsiElement.macroChildCallList(): MutableList<Call> =
     when (this) {
-        is ElixirAccessExpression -> firstChild.macroChildCallList()
         is ElixirList, is ElixirStabBody -> {
             val callList = ArrayList<Call>()
 
-            var child: PsiElement? = firstChild
-            while (child != null) {
+            for (child in childExpressions()) {
                 ProgressManager.checkCanceled()
-                if (child is Call) {
-                    callList.add(child)
-                } else if (child is ElixirAccessExpression) {
-                    callList.addAll(child.macroChildCallList())
+                when (val expression = child.stripAccessExpressionAndParentheses()) {
+                    is Call -> callList.add(expression)
+                    else -> callList.addAll(expression.macroChildCallList())
                 }
-                child = child.nextSibling
             }
 
             callList
@@ -161,7 +157,7 @@ fun PsiElement.maybeModularNameToModulars(
     maxScope: PsiElement,
     useCall: Call?,
     incompleteCode: Boolean
-): Set<PsiNamedElement> = when (val strippedMaybeModuleName = stripAccessExpression()) {
+): Set<PsiNamedElement> = when (val strippedMaybeModuleName = stripAccessExpressionAndParentheses()) {
     is ElixirAtom -> strippedMaybeModuleName.maybeModularNameToModulars(incompleteCode)
     is QualifiableAlias -> strippedMaybeModuleName.maybeModularNameToModulars(maxScope)
     is Call -> strippedMaybeModuleName.maybeModularNameToModulars(useCall)
@@ -230,9 +226,13 @@ fun PsiElement.siblingExpression(function: (PsiElement) -> PsiElement?): PsiElem
     return expression
 }
 
+/**
+ * This element without its access expression, its parentheses kept, for a reader that has to tell `(x)` from `x`. What
+ * `(x)` means, which most readers want, is [stripAccessExpressionAndParentheses].
+ */
 @Contract(pure = true)
-fun PsiElement.stripAccessExpression(): PsiElement = (this as? ElixirAccessExpression)?.stripOnlyChildParent() ?: this
-fun Array<PsiElement>.stripAccessExpressions(): List<PsiElement> = map(PsiElement::stripAccessExpression)
+fun PsiElement.stripAccessExpressionKeepingParentheses(): PsiElement =
+    (this as? ElixirAccessExpression)?.stripOnlyChildParent() ?: this
 
 /**
  * The expression this argument evaluates to as written. Elixir quotes `(:ping)` as `:ping`, so parentheses around a
@@ -240,7 +240,7 @@ fun Array<PsiElement>.stripAccessExpressions(): List<PsiElement> = map(PsiElemen
  */
 @Contract(pure = true)
 tailrec fun PsiElement.stripAccessExpressionAndParentheses(): PsiElement {
-    val stripped = stripAccessExpression()
+    val stripped = stripAccessExpressionKeepingParentheses()
     val expression = (stripped as? ElixirParentheticalStab)?.stab?.stabBody?.childExpressions()?.singleOrNull()
         ?: return stripped
 

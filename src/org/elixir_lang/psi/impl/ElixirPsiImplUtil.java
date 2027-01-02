@@ -50,12 +50,11 @@ import java.util.Objects;
 import java.util.Set;
 
 import static org.elixir_lang.psi.impl.PsiElementImplKt.siblingExpression;
-import static org.elixir_lang.psi.impl.PsiElementImplKt.stripAccessExpression;
+import static org.elixir_lang.psi.impl.PsiElementImplKt.stripAccessExpressionAndParentheses;
 
 // The rawtypes and unused paramteters are needed to confirm to the generated parser codes API.
 @SuppressWarnings({"rawtypes", "unused"})
 public class ElixirPsiImplUtil {
-    public static final String DEFAULT_OPERATOR = "\\\\";
     public static final Key<PsiElement> ENTRANCE = new Key<>("ENTRANCE");
 
     public static final TokenSet ADDITION_OPERATOR_TOKEN_SET = TokenSet.create(ElixirTypes.ADDITION_OPERATOR, ElixirTypes.SUBTRACTION_OPERATOR);
@@ -1112,7 +1111,7 @@ public class ElixirPsiImplUtil {
     @Contract(pure = true)
     @NotNull
     public static PsiElement qualifier(@NotNull final Qualified qualified) {
-        return stripAccessExpression(qualified.getFirstChild());
+        return stripAccessExpressionAndParentheses(qualified.getFirstChild());
     }
 
     public static List<QuotableKeywordPair> quotableKeywordPairList(ElixirKeywords keywords) {

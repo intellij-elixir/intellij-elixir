@@ -926,3 +926,65 @@ end
 defimpl P, for: Here do
   def f(x), do: x
 end
+### added: in parentheses, alias before
+defmodule Row do
+  alias Q.P
+
+  (defimpl P, for: Here do
+    def f(x), do: x
+  end)
+end
+### added: in two parentheses, alias before
+defmodule Row do
+  alias Q.P
+
+  ((defimpl P, for: Here do
+    def f(x), do: x
+  end))
+end
+### added: in parentheses, alias in them before ?
+defmodule Row do
+  (alias Q.P; defimpl P, for: Here do
+    def f(x), do: x
+  end)
+end
+### added: alias in parentheses before
+defmodule Row do
+  (alias Q.P)
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### added: alias in two parentheses before
+defmodule Row do
+  ((alias Q.P))
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### added: protocol in parentheses before
+defmodule Row do
+  (defprotocol P do
+    def f(x)
+  end)
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### added: alias in parentheses with another before ?
+defmodule Row do
+  (alias Q.P; 1)
+
+  defimpl P, for: Here do
+    def f(x), do: x
+  end
+end
+### added: do keyword in two parentheses
+defmodule Row do
+  if true, do: ((alias Q.P; defimpl P, for: Here do
+    def f(x), do: x
+  end))
+end

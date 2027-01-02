@@ -6,7 +6,7 @@ import org.elixir_lang.psi.call.Call
 import org.elixir_lang.psi.impl.call.blockKeywordPairs
 import org.elixir_lang.psi.impl.childExpressions
 import org.elixir_lang.psi.impl.keywordAtom
-import org.elixir_lang.psi.impl.stripAccessExpression
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 
 /** The statements of an `if` or `unless` call's `do` and `else` bodies, written as blocks or as keywords. */
 class Branches @RequiresReadLock constructor(call: Call) {
@@ -41,7 +41,7 @@ class Branches @RequiresReadLock constructor(call: Call) {
         when (value) {
             is Call -> sequenceOf(value)
             is ElixirParentheticalStab -> value.stab?.stabBody?.childExpressions().orEmpty()
-            is ElixirList -> value.childExpressions().map { it.stripAccessExpression() }
+            is ElixirList -> value.childExpressions().map { it.stripAccessExpressionAndParentheses() }
             else -> emptySequence()
         }
 }

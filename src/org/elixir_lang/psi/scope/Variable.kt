@@ -33,7 +33,7 @@ import org.elixir_lang.psi.scope.variable.BindingPattern
 import org.elixir_lang.resolvesToMacro
 import org.elixir_lang.structure_view.element.CallDefinitionHead
 import org.elixir_lang.structure_view.element.CallDefinitionHead.Companion.strip
-import org.elixir_lang.structure_view.element.Delegation.Companion.callDefinitionHeadCallList
+import org.elixir_lang.structure_view.element.Delegation.Companion.heads
 
 abstract class Variable : PsiScopeProcessor {
     /**
@@ -133,21 +133,13 @@ abstract class Variable : PsiScopeProcessor {
                 DefinitionDeclaration.`is`(match) -> when {
                     // a definition's parameters are bound inside it only
                     isEnteredFromOutside(match, state) -> true
-                    CallDefinitionClause.`is`(match) -> {
-                        head(match)?.let { head ->
-                            when (val stripped = strip(head)) {
-                                is AtOperation -> {
-                                    stripped
-                                            .operand()
-                                            .let { it as? ElixirAccessExpression }
-                                            ?.let { execute(it, state) }
-                                }
-                                is Call -> executeStrippedCallDefinitionHead(stripped, state)
-                                else -> null
-                            }
+                    CallDefinitionClause.`is`(match) ->
+                        when (val stripped = head(match)?.let(::strip)) {
+                            is AtOperation -> stripped.operand()?.let { execute(it, state.put(DECLARING_SCOPE, true)) }
+                            is Call -> executeStrippedCallDefinitionHead(stripped, state)
+                            else -> null
                         }
-                    }
-                    else -> whileIn(callDefinitionHeadCallList(match)) {
+                    else -> whileIn(heads(match)) {
                         executeStrippedCallDefinitionHead(it, state)
                     }
                 }
@@ -315,7 +307,7 @@ abstract class Variable : PsiScopeProcessor {
         val operator = match.operator()
         val operatorText = operator.text
         var keepProcessing = true
-        if (operatorText == ElixirPsiImplUtil.DEFAULT_OPERATOR) {
+        if (match.isDefaultArgument()) {
             keepProcessing = executeLeftOperand(match, state)
         } else if (operatorText == "<-") {
             val entrance = state.get(ElixirPsiImplUtil.ENTRANCE)

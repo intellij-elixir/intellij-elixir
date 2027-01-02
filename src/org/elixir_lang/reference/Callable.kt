@@ -393,16 +393,19 @@ class Callable : PsiReferenceBase<Call>, PsiPolyVariantReference {
          * @return `true` if `element` is a type, unit, size, or modifier.  i.e. something separated by
          * `-`. *   `false` if `element` is a variable used in `size(variable)`.
          */
-        private fun isBitStreamSegmentOptionDown(ancestor: PsiElement, element: PsiElement): Boolean =
-            when {
-                ancestor.isEquivalentTo(element) -> true
-                ancestor is Addition && ancestor.functionName() == "-" ->
-                    listOfNotNull(ancestor.leftOperand(), ancestor.rightOperand())
+        private fun isBitStreamSegmentOptionDown(ancestor: PsiElement, element: PsiElement): Boolean {
+            val option = ancestor.stripAccessExpressionAndParentheses()
+
+            return when {
+                option.isEquivalentTo(element) -> true
+                option is Addition && option.functionName() == "-" ->
+                    listOfNotNull(option.leftOperand(), option.rightOperand())
                         .any { isBitStreamSegmentOptionDown(it, element) }
-                ancestor is UnqualifiedParenthesesCall<*> ->
-                    ancestor.functionNameElement()?.isEquivalentTo(element) == true
+                option is UnqualifiedParenthesesCall<*> ->
+                    option.functionNameElement()?.isEquivalentTo(element) == true
                 else -> false
             }
+        }
 
         @Contract(pure = true)
         private fun isVariable(call: Call, element: PsiElement): Boolean =

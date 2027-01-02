@@ -24,6 +24,7 @@ import org.elixir_lang.psi.call.SyntacticCall
 import org.elixir_lang.psi.call.name.Module.KERNEL
 import org.elixir_lang.psi.call.name.Module.KERNEL_SPECIAL_FORMS
 import org.elixir_lang.psi.impl.call.blockCall
+import org.elixir_lang.psi.impl.withAccessExpressionAndParentheses
 import org.elixir_lang.psi.scope.call_definition_clause.DeclaringForm
 import org.elixir_lang.psi.scope.call_definition_clause.Declarations
 import org.elixir_lang.structure_view.element.CallDefinitionHead
@@ -138,21 +139,14 @@ object CallDefinitionClause {
     }
 
     /** Written as one of a block's expressions, or as an element of a list that is one. */
-    private fun isStatement(element: PsiElement): Boolean {
-        var parent = element.parent
-
-        while (parent is ElixirAccessExpression) {
-            parent = parent.parent
-        }
-
-        return when (parent) {
+    private fun isStatement(element: PsiElement): Boolean =
+        when (val parent = element.withAccessExpressionAndParentheses().parent) {
             is ElixirStabBody -> true
             is ElixirList -> isStatement(parent)
             // Whether the call is the module's own, not another call's, is the caller's `enclosingModularMacroCall` test.
             is QuotableKeywordPair -> parent.blockCall() != null
             else -> false
         }
-    }
 
     /** Whether nothing written in [call]'s block belongs to the module [call] is in. */
     @RequiresReadLock

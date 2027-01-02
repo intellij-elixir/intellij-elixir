@@ -85,24 +85,13 @@ fun QualifiableAlias.cachedReference(): PsiPolyVariantReference? =
         CachedValueProvider.Result.create(computeReference(), this)
     }
 
+/**
+ * Whether this alias is no part of a longer one, so that only the whole name of a chain has a reference, not its first
+ * alias or a tail of it too.
+ */
 @Contract(pure = true)
-fun QualifiableAlias.isOutermostQualifiableAlias(): Boolean {
-    val parent = parent
-    var outermost = false
-
-    /* prevents individual Aliases or tail qualified aliases of qualified chain from having reference separate
-           reference from overall chain */
-    if (parent !is QualifiableAlias) {
-        val grandParent = parent.parent
-
-        // prevents first Alias of a qualified chain from having a separate reference from overall chain
-        if (grandParent !is QualifiableAlias) {
-            outermost = true
-        }
-    }
-
-    return outermost
-}
+fun QualifiableAlias.isOutermostQualifiableAlias(): Boolean =
+    withAccessExpressionAndParentheses().parent !is QualifiableAlias
 
 /**
  * Whether this alias node names a module: the outermost node of its chain, and neither a name a declaration gives
@@ -119,14 +108,14 @@ fun QualifiableAlias.namesAModule(): Boolean =
 @RequiresReadLock
 fun QualifiableAlias.moduleMustExist(): Boolean = namesAModule() && qualifiedMultipleAliases() == null
 
-/** The `Foo.{A, B}` whose `Foo` this element is, as written. */
+/** The `Foo.{A, B}` whose `Foo` this element is. */
 internal fun PsiElement.qualifiedMultipleAliases(): QualifiedMultipleAliases? =
-    (PsiTreeUtil.skipParentsOfType(this, ElixirAccessExpression::class.java) as? QualifiedMultipleAliases)
+    (withAccessExpressionAndParentheses().parent as? QualifiedMultipleAliases)
         ?.takeIf { it.qualifier() === this }
 
-/** The `Foo.{A, B}` whose braces this element is written in, past access expressions. */
+/** The `Foo.{A, B}` whose braces this element is written in. */
 internal fun PsiElement.enclosingMultipleAliases(): QualifiedMultipleAliases? =
-    PsiTreeUtil.skipParentsOfType(this, ElixirAccessExpression::class.java)
+    withAccessExpressionAndParentheses().parent
         ?.takeIf { it is ElixirMultipleAliases }
         ?.let { PsiTreeUtil.skipParentsOfType(it, ElixirAccessExpression::class.java, ElixirMultipleAliases::class.java) }
         as? QualifiedMultipleAliases
@@ -147,7 +136,7 @@ private fun QualifiableAlias.namesNoDeclaredModule(): Boolean =
 
 private val UNDECLARED_MODULE_NAMES = setOf("Elixir", "BitString")
 
-/** A member of `Foo.{A, B}`: the [qualifier] `Foo` as written, and the member's own [name] under it. */
+/** A member of `Foo.{A, B}`: the [qualifier] `Foo`, and the member's own [name] under it. */
 class MultipleAliasesMember(val qualifier: PsiElement, val name: String)
 
 /**
@@ -234,12 +223,7 @@ object QualifiableAliasImpl {
         qualifiableAlias: QualifiableAlias,
         nameOfCall: (Call) -> String = { callQualifierName(it) ?: "?" }
     ): String =
-        prependQualifiers(
-            qualifiableAlias.parent,
-            qualifiableAlias,
-            selfQualifiedName(qualifiableAlias, nameOfCall),
-            nameOfCall
-        )
+        prependQualifiers(qualifiableAlias, selfQualifiedName(qualifiableAlias, nameOfCall), nameOfCall)
 
     /**
      * The name of [qualifiableAlias] with each call qualifier, such as `__MODULE__` in `__MODULE__.Endpoint`, named by
@@ -269,7 +253,7 @@ object QualifiableAliasImpl {
 
     /** The module name contributed by [qualifier], the left operand of a qualified alias or qualified call. */
     private fun qualifierName(qualifier: PsiElement, nameOfCall: (Call) -> String): String =
-        when (val strippedQualifier = qualifier.stripAccessExpression()) {
+        when (val strippedQualifier = qualifier.stripAccessExpressionAndParentheses()) {
             is QualifiedAlias -> selfQualifiedName(strippedQualifier, nameOfCall)
             is QualifiableAlias -> strippedQualifier.name ?: "?"
             is Call -> nameOfCall(strippedQualifier)
@@ -305,13 +289,8 @@ object QualifiableAliasImpl {
     private fun under(qualifier: String, relative: String): String =
         if (qualifier.isEmpty()) relative else nest(qualifier, relative)
 
-    private fun prependQualifiers(
-        ancestor: PsiElement,
-        previousAncestor: PsiElement,
-        accumulator: String,
-        nameOfCall: (Call) -> String
-    ): String =
-        when (ancestor) {
+    private fun prependQualifiers(element: PsiElement, accumulator: String, nameOfCall: (Call) -> String): String =
+        when (val ancestor = element.withAccessExpressionAndParentheses().parent) {
             // being inside arguments to a call end qualifiers
             is Arguments,
                 // Typing a qualified call before the function name is written
@@ -340,8 +319,8 @@ object QualifiableAliasImpl {
                 // like `[String]` in above
             is ElixirBracketArguments -> accumulator
 
-            is ElixirAccessExpression, is ElixirMultipleAliases ->
-                prependQualifiers(ancestor.parent, ancestor, accumulator, nameOfCall)
+            is ElixirMultipleAliases ->
+                prependQualifiers(ancestor, accumulator, nameOfCall)
 
             is QualifiedAlias, is Qualified, is QualifiedMultipleAliases -> {
                 val children = ancestor.children
@@ -349,7 +328,7 @@ object QualifiableAliasImpl {
                 val qualifier = org.elixir_lang.psi.operation.infix.Normalized.leftOperand(children, operatorIndex)
 
                 if (qualifier != null) {
-                    if (qualifier.isAncestor(previousAncestor)) {
+                    if (qualifier.isAncestor(element)) {
                         // ancestor was qualifier, so it is only the qualifier's name
                         accumulator
                     } else {

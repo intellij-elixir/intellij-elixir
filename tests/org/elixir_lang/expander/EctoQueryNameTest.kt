@@ -71,6 +71,24 @@ class EctoQueryNameTest : LegSdkFixtureTestCase() {
         "Ecto.Query.WindowAPI.count/1",
     )
 
+    fun testACountInParenthesesPipedThroughAPipeIntoOver() = assertRow(
+        "from(b in Book, select: b.id |> (count()) |> over(:w))",
+        "<caret>count(",
+        "Ecto.Query.WindowAPI.count/1",
+    )
+
+    fun testACountInTwoPairsOfParenthesesPipedThroughAPipeIntoOver() = assertRow(
+        "from(b in Book, select: b.id |> ((count())) |> over(:w))",
+        "<caret>count(",
+        "Ecto.Query.WindowAPI.count/1",
+    )
+
+    fun testACountPipedThroughAPipeInParenthesesIntoOver() = assertRow(
+        "from(b in Book, select: b.id |> (count() |> over(:w)))",
+        "<caret>count(",
+        "Ecto.Query.WindowAPI.count/1",
+    )
+
     fun testACountPipedIntoOversFirstArgument() = assertRow(
         "from(b in Book, select: over(b.id |> count(), :w))",
         "<caret>count(",

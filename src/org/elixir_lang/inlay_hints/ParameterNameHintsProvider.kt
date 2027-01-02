@@ -14,6 +14,7 @@ import org.elixir_lang.code_insight.CallSignatures
 import org.elixir_lang.psi.ElixirParenthesesArguments
 import org.elixir_lang.psi.QuotableKeywordList
 import org.elixir_lang.psi.call.Call
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
 
 /**
  * Before each positional argument of a call with parentheses, the name of the parameter it fills, where one definition
@@ -42,7 +43,9 @@ internal class ParameterNameHintsProvider : InlayHintsProvider {
                 val parameter = positions.getOrNull(index)?.let(signature.parameters::getOrNull) ?: continue
                 val name = ParameterText.withoutDefault(parameter) ?: parameter
 
-                if (name != "_" && !argument.textMatches(name) && ParameterText.isName(name)) sink.addTextBefore(argument, "$name:", FORMAT)
+                if (name != "_" && !argument.stripAccessExpressionAndParentheses().textMatches(name) && ParameterText.isName(name)) {
+                    sink.addTextBefore(argument, "$name:", FORMAT)
+                }
             }
         }
     }

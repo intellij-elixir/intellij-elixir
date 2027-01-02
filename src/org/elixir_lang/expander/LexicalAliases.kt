@@ -39,7 +39,8 @@ import org.elixir_lang.psi.call.name.Function.__MODULE__
 import org.elixir_lang.psi.impl.call.body
 import org.elixir_lang.psi.impl.call.confirms
 import org.elixir_lang.psi.impl.enclosingMultipleAliases
-import org.elixir_lang.psi.impl.stripAccessExpression
+import org.elixir_lang.psi.impl.stripAccessExpressionAndParentheses
+import org.elixir_lang.psi.impl.withAccessExpressionAndParentheses
 
 /**
  * The aliases in lexical scope at a PSI element, read from the forms written before it as [aliasStore] classifies them,
@@ -144,7 +145,9 @@ internal object LexicalAliases {
                     around.functionName().let { !hidesMacros(it) && !isDirectiveName(it) } &&
                         macroCode(around, names).any { PsiTreeUtil.isAncestor(it, call, true) }
                 is ElixirStabOperation -> below is ElixirStabBody
-                is ElixirParentheticalStab -> (around.parent as? ElixirAccessExpression)?.parent is QuotableKeywordPair
+                is ElixirParentheticalStab ->
+                    around.stripAccessExpressionAndParentheses() !== around ||
+                        around.withAccessExpressionAndParentheses().parent is QuotableKeywordPair
                 is ElixirStab, is ElixirStabBody, is ElixirDoBlock, is ElixirBlockList, is ElixirBlockItem,
                 is ElixirAccessExpression, is QuotableKeywordPair, is QuotableKeywordList, is Arguments -> true
                 else -> false
@@ -173,7 +176,7 @@ internal object LexicalAliases {
                 } else if (before || isOtherArgument(child, around, names)) {
                     val statement = before && (around is PsiFile || around is ElixirStabBody)
 
-                    if (mayAlias(child, statement, true, emptyList(), names)) return true
+                    if (mayAlias(child.stripAccessExpressionAndParentheses(), statement, true, emptyList(), names)) return true
                 }
             }
             if (around is PsiFile) break
@@ -514,7 +517,7 @@ internal object LexicalAliases {
         val multi = name.enclosingMultipleAliases() ?: return null
         val members = Alias.members(multi) ?: return null
 
-        return Member(multi, members.indexOf(name.stripAccessExpression()))
+        return Member(multi, members.indexOf(name.stripAccessExpressionAndParentheses()))
     }
 
     /**

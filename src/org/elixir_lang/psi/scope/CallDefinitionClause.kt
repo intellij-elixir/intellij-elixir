@@ -584,10 +584,6 @@ abstract class CallDefinitionClause : PsiScopeProcessor {
                 children.any { it.isEquivalentTo(entrance) || it in ancestors || it.isAncestor(entrance) }
             }
 
-        /**
-         * Whether [entrance] or one of its [compileTimeAncestors] is among [modular]'s `macroChildCallList`, found by
-         * walking up from [entrance], so the cost is its depth rather than the size of [modular]'s body.
-         */
         private fun isAtCompileTimeLevel(modular: Call, entrance: PsiElement): Boolean =
             (sequenceOf(entrance) + compileTimeAncestors(entrance)).any {
                 WalkProbe.count(WalkProbe.Counter.GATE)
@@ -623,7 +619,6 @@ abstract class CallDefinitionClause : PsiScopeProcessor {
             }
         }
 
-        /** Whether `modular.macroChildCallList()` holds [candidate]. */
         private fun isMacroChild(modular: Call, candidate: PsiElement): Boolean {
             if (candidate !is Call) return false
 
@@ -638,10 +633,6 @@ abstract class CallDefinitionClause : PsiScopeProcessor {
             }
         }
 
-        /**
-         * Whether `macroChildCallList` takes the calls directly in [container] when it reads [stabBody]: the stab body
-         * itself, or a list that is the first child of access expressions in a container it takes.
-         */
         private fun isTraversed(container: PsiElement?, stabBody: ElixirStabBody): Boolean {
             if (container == stabBody) return true
             if (container !is ElixirList) return false
