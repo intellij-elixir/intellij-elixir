@@ -54,6 +54,14 @@ class CallbackImplGotoDeclarationTest : PlatformTestCase() {
             "kept" to listOf("written.ex: @callback kept(term) :: term"),
         )
 
+    /** Macros write both callbacks, so only the decompiled text has an `@callback` for each. */
+    fun testGoToDeclarationGoesToTheDecompiledCallbackWhereTheSourceWritesNone() =
+        assertGoesToOfBeamOnly(
+            "Made",
+            "run" to listOf("Elixir.BeamOnly.Made.beam.decompiled.ex: @callback run(term()) :: term()"),
+            "walk" to listOf("Elixir.BeamOnly.Made.beam.decompiled.ex: @callback walk(term()) :: term()"),
+        )
+
     /** Go to Declaration from the head of each function of a module of `BeamOnly`'s [behaviour], whose source is attached. */
     private fun assertGoesToOfBeamOnly(behaviour: String, vararg destinations: Pair<String, List<String>>) {
         BeamOnly.addTo(myFixture, sources = true)

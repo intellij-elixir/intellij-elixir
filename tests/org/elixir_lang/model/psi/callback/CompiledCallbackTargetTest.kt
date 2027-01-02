@@ -1,0 +1,130 @@
+package org.elixir_lang.model.psi.callback
+
+import org.elixir_lang.code_insight.GtduNavigation
+import org.elixir_lang.code_insight.destinationLine
+import org.elixir_lang.code_insight.gotoDeclarationTargetsAtCaret
+import org.elixir_lang.code_insight.gtduNavigationAtCaret
+import org.elixir_lang.code_insight.lineAt
+import org.elixir_lang.code_insight.renameTargetsAtCaret
+import org.elixir_lang.code_insight.searchTargetsAtCaret
+import org.elixir_lang.code_insight.usageViewUsagesAtCaret
+import org.elixir_lang.declaration.eachExpanderSetting
+import org.elixir_lang.expander.ExpanderSourceRows.read
+import org.elixir_lang.expander.ExpanderSourceRows.rows
+import org.elixir_lang.expander.LegSdkFixtureTestCase
+import org.elixir_lang.intellij_elixir.Quoter
+import org.elixir_lang.model.psi.ElixirRenameTarget
+import org.elixir_lang.model.psi.config.caret
+import kotlin.time.Duration.Companion.seconds
+
+/** An implementation of a callback whose behaviour has only its `.beam`: the callback is the decompiled text's `@callback`. */
+@Suppress("UnstableApiUsage")
+class CompiledCallbackTargetTest : LegSdkFixtureTestCase() {
+    override fun setUp() {
+        // Before the platform counts the threads a test leaves, so the quoter's connection is already open.
+        Quoter.compile(":ok", 60.seconds)
+        super.setUp()
+    }
+
+    fun testAnImplementationOfAnElixirBehaviour() {
+        server("@behaviour GenServer")
+
+        eachExpanderSetting(myFixture.testRootDisposable) { assertHandleCallIs("GenServer", "Elixir.GenServer", it) }
+    }
+
+    fun testAnImplementationOfAnErlangBehaviour() {
+        server("@behaviour :gen_server")
+
+        eachExpanderSetting(myFixture.testRootDisposable) { assertHandleCallIs(":gen_server", "gen_server", it) }
+    }
+
+    /** The walk follows a `use` only into source, so with the expander off it reads no behaviour. */
+    fun testAnImplementationOfABehaviourAUseWrites() {
+        server("use GenServer")
+
+        eachExpanderSetting(myFixture.testRootDisposable) { if (it == "on") assertHandleCallIs("GenServer", "Elixir.GenServer", it) }
+    }
+
+    fun testAnImplementationOfALibrarysBehaviour() {
+        BeamOnly.addTo(myFixture)
+        caller(IMPLEMENTS_PERFORM)
+
+        eachExpanderSetting(myFixture.testRootDisposable) { assertIs(it, "BeamOnly.Beh", "perform", 1, "Elixir.BeamOnly.Beh.beam.decompiled.ex: @callback perform(") }
+    }
+
+    /** At the decompiled text's own `@callback`, the same callback. */
+    fun testTheDecompiledCallbackIsTheImplementationsTarget() {
+        val library = BeamOnly.addTo(myFixture)
+        caller(IMPLEMENTS_PERFORM)
+
+        eachExpanderSetting(myFixture.testRootDisposable) { setting ->
+            myFixture.caret(library.findChild("Elixir.BeamOnly.Beh.beam")!!, "@callback <caret>perform(")
+
+            assertEquals("expander $setting", PERFORM_USAGES, usages())
+            assertEquals("expander $setting", listOf("perform cannot be renamed: it is declared in compiled code"), refusals())
+        }
+    }
+
+    /** `handle_call/3`, from its head and from `defoverridable`'s key, is the callback of [behaviour], whose `.beam` is [beam]'s. */
+    private fun assertHandleCallIs(behaviour: String, beam: String, setting: String) =
+        assertIs(setting, behaviour, "handle_call", 3, "$beam.beam.decompiled.ex: @callback handle_call(", key = true)
+
+    /** [name]`/`[arity], in [CALLER], is the callback of [behaviour], declared on the line that starts [declared]. */
+    private fun assertIs(setting: String, behaviour: String, name: String, arity: Int, declared: String, key: Boolean = false) {
+        val heads = listOfNotNull("def <caret>$name(", "defoverridable <caret>$name: $arity".takeIf { key })
+
+        for (marked in heads) {
+            myFixture.caret(CALLER, marked)
+            val ctrlClick = (myFixture.gtduNavigationAtCaret() as? GtduNavigation.GotoDeclaration)?.targets.orEmpty().map { it.destinationLine() }
+            val goTo = myFixture.gotoDeclarationTargetsAtCaret().orEmpty().map { it.destinationLine() }
+
+            assertEquals(
+                rows("expander" to setting, "at" to marked, "go to" to declared, "ctrl+click" to declared, "target" to "[Callback($behaviour.$name/$arity, macro=false)]"),
+                rows(
+                    "expander" to setting,
+                    "at" to marked,
+                    "go to" to goTo.joinToString { "${it.file}: ${it.text}".take(declared.length) },
+                    "ctrl+click" to ctrlClick.joinToString { "${it.file}: ${it.text}".take(declared.length) },
+                    "target" to myFixture.searchTargetsAtCaret(project).toString(),
+                ),
+            )
+        }
+
+        myFixture.caret(CALLER, heads.first())
+        val usages = usages()
+        for (line in listOf("def $name(", "def run, do: $name(")) assertTrue("Expected $line, got: $usages", usages.any { it.startsWith(line) })
+    }
+
+    /** The text of each line Find Usages at the caret lists. */
+    private fun usages(): List<String> =
+        myFixture.usageViewUsagesAtCaret(project).map { (file, range) -> read { lineAt(file, range.startOffset).text } }.sorted()
+
+    /** Why each rename target at the caret, as the rename's pointer restores it, can't be renamed. */
+    private fun refusals(): List<String?> =
+        myFixture.renameTargetsAtCaret().map { target ->
+            val restored = read { (target as ElixirRenameTarget).createPointer().dereference()!! }
+
+            runCatching { myFixture.renameTarget(restored, "fresh") }.exceptionOrNull()?.message
+        }
+
+    private fun server(behaviour: String) {
+        caller(
+            """
+            defmodule Caller do
+              $behaviour
+
+              def handle_call(request, from, state), do: {:reply, {request, from}, state}
+              defoverridable handle_call: 3
+
+              def run, do: handle_call(:a, :b, :c)
+            end
+            """
+        )
+    }
+
+    private companion object {
+        const val IMPLEMENTS_PERFORM =
+            "defmodule Caller do\n  @behaviour BeamOnly.Beh\n\n  @impl true\n  def perform(x), do: x\n\n  def run, do: perform(1)\nend"
+        val PERFORM_USAGES = listOf("def perform(x), do: x", "def run, do: perform(1)")
+    }
+}

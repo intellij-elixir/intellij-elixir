@@ -8,18 +8,22 @@ import com.intellij.openapi.util.TextRange
 import com.intellij.platform.backend.navigation.NavigationRequest
 import com.intellij.platform.backend.navigation.NavigationTarget
 import com.intellij.platform.backend.presentation.TargetPresentation
+import com.intellij.psi.PsiCompiledFile
 import com.intellij.psi.PsiFile
 import com.intellij.psi.ResolveState
+import com.intellij.psi.createSmartPointer
 import com.intellij.psi.search.SearchScope
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.model.psi.ElixirRenameTarget
 import org.elixir_lang.model.psi.RenameClosure
 import org.elixir_lang.model.psi.function.FunctionSymbol
 import org.elixir_lang.model.psi.function.UseSymbols
+import org.elixir_lang.beam.psi.Module as BeamModule
 import org.elixir_lang.psi.AtUnqualifiedNoParenthesesCall
 import java.util.*
 import org.elixir_lang.declaration.Declaration
 import org.elixir_lang.declaration.Form
+import org.elixir_lang.declaration.indexName
 import org.elixir_lang.psi.scope.call_definition_clause.Declarations
 import org.elixir_lang.structure_view.element.Callback as CallbackElement
 import org.elixir_lang.psi.impl.call.CanonicallyNamedImpl
@@ -38,15 +42,20 @@ import org.elixir_lang.model.psi.placePointer
  * semantic identity `(moduleName, name, arity, macro)` and must NOT include [file]/[range].
  */
 @Suppress("UnstableApiUsage")
-class Callback(
+class Callback private constructor(
     override val file: PsiFile,
-    override val range: TextRange,
+    /** Where [file] writes its name; `null` in a `.beam`, whose decompiled text says. */
+    private val written: TextRange?,
     /** The [CanonicallyNamedImpl.identityOrName] of the behaviour it is declared in. */
     val moduleName: String,
     val name: String,
     val arity: Int,
     val macro: Boolean
 ) : ElixirRenameTarget, NavigationTarget, SearchTarget {
+
+    override val range: TextRange by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        written ?: attribute()?.let(::nameRange) ?: TextRange.EMPTY_RANGE
+    }
 
     override val searchText: String get() = name
     override val targetName: String get() = name
@@ -56,25 +65,38 @@ class Callback(
         val name = this.name
         val arity = this.arity
         val macro = this.macro
-        return placePointer(file, range, anchored = { attributePlace() }) { restoredFile, restoredRange ->
+        if (written == null) {
+            val compiled = file.createSmartPointer()
+
+            return Pointer { compiled.element?.let { Callback(it, null, moduleName, name, arity, macro) } }
+        }
+
+        return placePointer(file, written, anchored = { attributePlace(written) }) { restoredFile, restoredRange ->
             restored(restoredFile, restoredRange, moduleName, name, arity, macro)
         }
     }
 
-    private fun attributePlace(): Pointer<Pair<PsiFile, TextRange>>? {
+    private fun attributePlace(written: TextRange): Pointer<Pair<PsiFile, TextRange>>? {
         // Anchor to the enclosing `@callback`/`@macrocallback` module attribute (a stable ancestor)
         // rather than to the name-identifier element or a bare file range: an in-place (Shift+F6)
         // rename fully replaces the identifier's text, which swaps out the identifier leaf (collapsing
         // a pointer anchored to it) and collapses a plain range marker to an empty range - either way
         // the subsequent programmatic commit edits the wrong range and applies nothing. The attribute
         // survives the identifier replacement, so its name-identifier range is recomputed on restore.
-        val attribute = generateSequence(file.findElementAt(range.startOffset)) { it.parent }
-            .filterIsInstance<AtUnqualifiedNoParenthesesCall<*>>()
-            .firstOrNull { CallbackElement.`is`(it) && CallbackElement.nameIdentifier(it)?.let(UseSymbols::nameRange) == range }
-            ?: return null
+        val attribute = attributeAt(written) ?: return null
 
-        return anchoredPlace(attribute, file) { CallbackElement.nameIdentifier(it)?.let(UseSymbols::nameRange) }
+        return anchoredPlace(attribute, file, ::nameRange)
     }
+
+    private fun attributeAt(written: TextRange): AtUnqualifiedNoParenthesesCall<*>? =
+        generateSequence(file.findElementAt(written.startOffset)) { it.parent }
+            .filterIsInstance<AtUnqualifiedNoParenthesesCall<*>>()
+            .firstOrNull { CallbackElement.`is`(it) && nameRange(it) == written }
+
+    /** The `@callback` or `@macrocallback` that declares it, in the decompiled text where [file] is a `.beam`. */
+    @RequiresReadLock
+    internal fun attribute(): AtUnqualifiedNoParenthesesCall<*>? =
+        if (written == null) compiledFile?.let { BehaviourCallbacks.decompiled(it, this) } else attributeAt(written)
 
     // --- NavigationTarget ---
     override fun computePresentation(): TargetPresentation = presentation()
@@ -127,15 +149,37 @@ class Callback(
         @RequiresReadLock
         internal fun fromModuleAttribute(attr: AtUnqualifiedNoParenthesesCall<*>, declaration: Declaration): List<Callback> {
             val nameArity = declaration.nameArityInterval() ?: return emptyList()
-            val nameRange = CallbackElement.nameIdentifier(attr)?.let(UseSymbols::nameRange) ?: return emptyList()
+            val nameRange = nameRange(attr) ?: return emptyList()
             val modular = org.elixir_lang.psi.CallDefinitionClause.enclosingModularMacroCall(attr) ?: return emptyList()
             val moduleName = CanonicallyNamedImpl.identityOrName(modular) ?: return emptyList()
-            val macro = org.elixir_lang.psi.impl.ElixirPsiImplUtil.moduleAttributeName(attr) == "@macrocallback"
+
+            val file = attr.containingFile
+            // A `.beam`'s is the same callback whether its decompiled text or its list gives it.
+            val compiled = file.originalFile as? PsiCompiledFile
 
             return nameArity.arityInterval.closed().map { arity ->
-                Callback(attr.containingFile, nameRange, moduleName, nameArity.name, arity, macro)
+                Callback(
+                    compiled ?: file,
+                    nameRange.takeIf { compiled == null },
+                    moduleName,
+                    nameArity.name,
+                    arity,
+                    declaration.capabilities.compileTime
+                )
             }
         }
+
+        /** The callback that [module], in a `.beam`, lists as [declaration]. */
+        @RequiresReadLock
+        internal fun listed(module: BeamModule, declaration: Declaration): Callback? {
+            val (name, arity) = declaration.identity() ?: return null
+            val moduleName = indexName(module) ?: return null
+
+            return Callback(module.containingFile.originalFile, null, moduleName, name, arity, declaration.capabilities.compileTime)
+        }
+
+        private fun nameRange(attribute: AtUnqualifiedNoParenthesesCall<*>): TextRange? =
+            CallbackElement.nameIdentifier(attribute)?.let(UseSymbols::nameRange)
 
         /** The Symbol a pointer restores at [range] in [file], its [moduleName] as [OwnIdentity.restored] gives it. */
         @RequiresReadLock

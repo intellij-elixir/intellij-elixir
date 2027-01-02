@@ -2,10 +2,13 @@ package org.elixir_lang.model.psi.callback
 
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.psi.PsiCompiledFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
+import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import org.elixir_lang.Module
+import org.elixir_lang.NameArity
 import org.elixir_lang.beam.psi.BeamFileImpl
 import org.elixir_lang.declaration.ArityKnowledge
 import org.elixir_lang.declaration.Behaviour
@@ -36,10 +39,14 @@ internal object BehaviourCallbacks {
         /** The `@callback` or `@macrocallback` its docs are read from, `null` where only a `.beam`'s list is known. */
         val attribute: AtUnqualifiedNoParenthesesCall<*>? get() = element as? AtUnqualifiedNoParenthesesCall<*>
 
-        /** Its symbols, one for each arity it takes: none where no `@callback` is written. */
+        /** Its symbols, one for each arity it takes: none where a macro that writes it is its [element]. */
         val callbacks: List<Callback>
             @RequiresReadLock
-            get() = attribute?.let { Callback.fromModuleAttribute(it, declaration) }.orEmpty()
+            get() = when (element) {
+                is AtUnqualifiedNoParenthesesCall<*> -> Callback.fromModuleAttribute(element, declaration)
+                is BeamModule -> listOfNotNull(Callback.listed(element, declaration))
+                else -> emptyList()
+            }
     }
 
     /**
@@ -93,6 +100,15 @@ internal object BehaviourCallbacks {
                 beams.ifEmpty { listOf(null) }.map { it to definition }
             }
     }
+
+    /** The `@callback` or `@macrocallback` that the decompiled text of [file], a `.beam`, writes for [callback]. */
+    @RequiresBackgroundThread(generateAssertion = false)
+    @RequiresReadLock
+    fun decompiled(file: PsiCompiledFile, callback: Callback): AtUnqualifiedNoParenthesesCall<*>? =
+        (ProjectModules.getInstance(file.project).mirror(file.virtualFile)?.modulars()?.singleOrNull() as? Call)
+            ?.let(::written)
+            ?.firstOrNull { it.declaration.declaresEntry(NameArity(callback.name, callback.arity), callback.macro) }
+            ?.attribute
 
     /** The callbacks [behaviour], a module's definition, writes in its body, in order. */
     @RequiresReadLock
