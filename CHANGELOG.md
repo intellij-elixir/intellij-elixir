@@ -22,6 +22,9 @@
 
 ### Enhancements
 
+- [#5325](https://github.com/intellij-elixir/intellij-elixir/pull/5325) [@sh41](https://github.com/sh41)
+  - **Go to Declaration, Find Usages and Highlight Usages work on a callback's implementation when the behaviour's source isn't attached, such as `GenServer`'s with an Elixir SDK built from source or an Erlang behaviour's.** They open the `@callback` in the decompiled `.beam`, which now lists callbacks with their docs. Refs [#5194](https://github.com/intellij-elixir/intellij-elixir/issues/5194).
+  - **Quick Documentation shows such a callback's docs, at its implementation, on its completion item and from a doc link, such as `c:GenServer.init/1` or `GenServer.init/1`.** Refs [#5194](https://github.com/intellij-elixir/intellij-elixir/issues/5194).
 - [#5320](https://github.com/intellij-elixir/intellij-elixir/pull/5320) [@sh41](https://github.com/sh41)
   - **Typing `<:` inside a component's tag lists the slots that component declares.** Fixes [#4075](https://github.com/intellij-elixir/intellij-elixir/issues/4075).
   - **A component's or a slot's tag completes the attributes it declares, with the type of each and the required ones marked, and only the special attributes it takes.** One with a `:global` attribute is offered HTML's own too. Inside an attribute's quotes, the strings of its `values:` or `examples:` are listed. Fixes [#4076](https://github.com/intellij-elixir/intellij-elixir/issues/4076).
@@ -449,6 +452,13 @@
 
 ### Bug Fixes
 
+- [#5325](https://github.com/intellij-elixir/intellij-elixir/pull/5325) [@sh41](https://github.com/sh41)
+  - **For a library behaviour with its source attached, its compiled `.beam` says which callbacks it has.** A callback that a macro writes is now found from its implementation, and a `@callback` in a branch that wasn't compiled no longer counts. Refs [#5194](https://github.com/intellij-elixir/intellij-elixir/issues/5194).
+  - **Renaming a function that implements a library's callback is refused with the callback's name.** Refs [#5194](https://github.com/intellij-elixir/intellij-elixir/issues/5194).
+  - **Quick Documentation of a compiled `defguard` names the callback it implements.** Refs [#5194](https://github.com/intellij-elixir/intellij-elixir/issues/5194).
+  - **The decompiled text of a `.beam` that captures an Erlang function named `.` is valid Elixir.** Refs [#5194](https://github.com/intellij-elixir/intellij-elixir/issues/5194).
+  - **The decompiled text of a `.beam` keeps a doc that holds both `"""` and `'''`, and any `@deprecated` message, whole.** A heredoc terminator ended either, and `#{` or a backslash in a message was read as code. Refs [#5194](https://github.com/intellij-elixir/intellij-elixir/issues/5194).
+  - **The decompiled text of a `.beam` escapes `"` and `\` in an Erlang string that holds a character above Latin-1, such as `ł`.** What followed the string was parsed wrongly. Refs [#5194](https://github.com/intellij-elixir/intellij-elixir/issues/5194).
 - [#5318](https://github.com/intellij-elixir/intellij-elixir/pull/5318) [@sh41](https://github.com/sh41)
   - **With "Run the expander" on, Go To Declaration on a `~p` path goes to the route it reaches in the router**, in `.ex`, `~H` and `.heex`. In `path/3` and `url/3`, that is the router they are given. Fixes [#5299](https://github.com/intellij-elixir/intellij-elixir/issues/5299).
   - **`~p` completion offers the routes Phoenix would match.** After `/users/1/` it offers what follows `/users/:id/`, and after an interpolation it no longer offers what follows a written segment. It reads the router `path/3` or `url/3` is given and the module's `path_prefixes:`, and leaves out a path that `warn_on_verify: true` has Phoenix warn about or that holds a `#` or a `?`. Refs [#5299](https://github.com/intellij-elixir/intellij-elixir/issues/5299).
