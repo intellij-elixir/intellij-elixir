@@ -9,6 +9,7 @@ import org.elixir_lang.code_insight.renameTargetsAtCaret
 import org.elixir_lang.code_insight.searchTargetsAtCaret
 import org.elixir_lang.code_insight.usageViewUsagesAtCaret
 import org.elixir_lang.declaration.eachExpanderSetting
+import org.elixir_lang.documentation.addCompiledSource
 import org.elixir_lang.documentation.assertCallbacksListed
 import org.elixir_lang.documentation.followedLinkAtCaret
 import org.elixir_lang.documentation.linkedCallback
@@ -17,6 +18,7 @@ import org.elixir_lang.expander.ExpanderSourceRows.read
 import org.elixir_lang.expander.ExpanderSourceRows.rows
 import org.elixir_lang.expander.LegSdkFixtureTestCase
 import org.elixir_lang.expander.attachSdkSources
+import org.elixir_lang.expander.elixirString
 import org.elixir_lang.intellij_elixir.Quoter
 import org.elixir_lang.model.psi.ElixirRenameTarget
 import org.elixir_lang.model.psi.config.caret
@@ -128,6 +130,21 @@ class CompiledCallbackTargetTest : LegSdkFixtureTestCase() {
                     Regex("(@callback|def) init\\(").find(opened.replace(Regex("<[^>]+>"), ""))?.groupValues?.get(1) ?: opened
                 }
             )
+        }
+    }
+
+    /** The decompiled text escapes a heredoc terminator that the doc holds, and the page doesn't show the escape. */
+    fun testTheDocsOfACallbackThatHoldBothHeredocTerminatorsAreShownAsWritten() {
+        val doc = elixirString("Before.\n\"\"\"\ncode\n\"\"\"\n'''\nmore\n'''\nAfter.")
+        myFixture.addCompiledSource("defmodule Twin do\n  @doc $doc\n  @callback made(term) :: term\nend", sources = emptyList())
+        caller("defmodule Caller do\n  @behaviour Twin\n\n  def made(x), do: x\nend")
+
+        eachExpanderSetting(myFixture.testRootDisposable) { setting ->
+            myFixture.caret(CALLER, "def <caret>made(x)")
+            val documentation = myFixture.quickDocumentationAtCaret(project).orEmpty()
+
+            assertTrue("expander $setting: $documentation", "After." in documentation)
+            assertFalse("expander $setting: $documentation", "\\" in documentation)
         }
     }
 

@@ -147,6 +147,13 @@ internal fun compiledList(code: String): List<OtpErlangObject> {
     return (compiled.messages.single() as OtpErlangList).toList()
 }
 
+/** The text the leg's Elixir reads each of [literals] as, or its whole answer where that is no text. */
+internal fun readByElixir(literals: List<String>): List<String> = literals.map { literal ->
+    val answer = Quoter.quote(literal)!!
+
+    (answer.elementAt(1) as? OtpErlangBinary)?.let { String(it.binaryValue()) } ?: answer.toString()
+}
+
 /** Adds [beams], by module, to the project as one library, whose directory it returns, as [attachLibraries] does. */
 internal fun CodeInsightTestFixture.attachLibrary(beams: Map<String, ByteArray>, sources: List<Map<String, String>>): VirtualFile =
     attachLibraries(listOf(beams), sources).single()

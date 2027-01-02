@@ -26,6 +26,7 @@ import org.elixir_lang.beam.decompiler.Options
 import org.elixir_lang.beam.decompiler.ReservedTypeName
 import org.elixir_lang.beam.decompiler.appendNotDecompiledBody
 import org.elixir_lang.beam.decompiler.clauseSource
+import org.elixir_lang.beam.term.elixirEscape
 import org.elixir_lang.beam.term.inspect
 import org.elixir_lang.beam.type.VisibilityNameArity
 import org.elixir_lang.code.InspectAtom
@@ -262,8 +263,7 @@ private fun appendCallDefinitions(
                         when (deprecated) {
                             is OtpErlangBinary ->
                                 decompiled.append("\n  @deprecated \"\"\"\n")
-                                    .append("  ")
-                                    .append(String(deprecated.binaryValue()))
+                                    .append(escapeStringHeredoc(String(deprecated.binaryValue()).replace("\r", "")).prependIndent("  "))
                                     .append("\n  \"\"\"\n\n")
                             else -> logger.error("Don't know how to decompiled @deprecated value (${inspect(deprecated)})")
                         }
@@ -375,6 +375,13 @@ private fun safePromoterTerminator(text: String): String? {
     }
 }
 
+private fun escapeStringHeredocTerminators(text: String): String =
+    text.replace(STRING_HEREDOC_PROMOTER_TERMINATOR, "\\$STRING_HEREDOC_PROMOTER_TERMINATOR")
+
+/** [text] escaped for a heredoc that is not a sigil, in which `\` and `#{` are code. Its line ends stay as they are. */
+private fun escapeStringHeredoc(text: String): String =
+    escapeStringHeredocTerminators(text.replace("\\", "\\\\").split("\n").joinToString("\n") { it.elixirEscape() })
+
 private fun appendDocumentationText(decompiled: StringBuilder, safePromoterTerminator: String?, text: String) {
     val lines = text.split("\n").toTypedArray()
     val lastI = lines.size - 1
@@ -387,7 +394,7 @@ private fun appendDocumentationText(decompiled: StringBuilder, safePromoterTermi
             decompiled.append("  ")
 
             if (safePromoterTerminator == null) {
-                decompiled.append(stripped.replace(STRING_HEREDOC_PROMOTER_TERMINATOR, "\"\"\""))
+                decompiled.append(escapeStringHeredocTerminators(stripped))
             } else {
                 decompiled.append(stripped)
             }
